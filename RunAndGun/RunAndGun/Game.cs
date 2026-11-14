@@ -64,10 +64,11 @@ namespace RunAndGun
             TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
 
             _graphics = new GraphicsDeviceManager(this);
-            // Monogame's workaround to have backwards compatibility with XNA. 
-            // per their documentation, they encourage setting this to false and updating codebase to support the
-            // "modern style of pixel addressing".
-            _graphics.PreferHalfPixelOffset = true;
+            _graphics.GraphicsProfile = GraphicsProfile.HiDef;
+            _graphics.PreferredBackBufferWidth = 1024;
+            _graphics.PreferredBackBufferHeight = 768;
+            _graphics.IsFullScreen = true;
+            _graphics.ApplyChanges();
 
             // Non-World-Specific Game Content: Player sprite, Generic sound effects, etc.
             Content.RootDirectory = "Content";
@@ -135,6 +136,11 @@ namespace RunAndGun
                 DepthFormat.None,
                 0,
                 RenderTargetUsage.DiscardContents);
+
+            _graphics.PreferredBackBufferWidth = 1024;
+            _graphics.PreferredBackBufferHeight = 768;
+            _graphics.IsFullScreen = true;
+            _graphics.ApplyChanges();
 
             _soundGamePause = Content.Load<SoundEffect>("Sounds/gamepause");
             _font = Content.Load<SpriteFont>("spriteFont1");
@@ -389,9 +395,14 @@ namespace RunAndGun
 
             int backBufferWidth = GraphicsDevice.PresentationParameters.BackBufferWidth;
             int backBufferHeight = GraphicsDevice.PresentationParameters.BackBufferHeight;
-            float screenScale = Math.Min((float)backBufferWidth / iScreenModelWidth, (float)backBufferHeight / iScreenModelHeight);
-            int renderWidth = (int)(iScreenModelWidth * screenScale);
-            int renderHeight = (int)(iScreenModelHeight * screenScale);
+            int targetWidth = (int)iScreenModelWidth;
+            int targetHeight = (int)iScreenModelHeight;
+            float scaleX = backBufferWidth / (float)targetWidth;
+            float scaleY = backBufferHeight / (float)targetHeight;
+            float scale = Math.Min(scaleX, scaleY);
+
+            int renderWidth = (int)(targetWidth * scale);
+            int renderHeight = (int)(targetHeight * scale);
             Rectangle destinationRect = new Rectangle(
                 (backBufferWidth - renderWidth) / 2,
                 (backBufferHeight - renderHeight) / 2,

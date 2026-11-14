@@ -108,16 +108,16 @@ namespace RunAndGun
 
             float startTextTop = Game.iScreenModelHeight * 0.5f;
             float startTextLeft = Game.iScreenModelWidth * 0.35f;
-            float textLineHeight = _cursor.Height * 1.1f;
+            float textLineHeight = 18f;
 
             if (_menuState == TitleScreenMenuState.PlayerSelect)
             {
-                spriteBatch.DrawString(_spriteFont, "1 Player", new Vector2(startTextLeft, startTextTop + (textLineHeight * 1)), Color.White);
-                spriteBatch.DrawString(_spriteFont, "2 Player", new Vector2(startTextLeft, startTextTop + (textLineHeight * 2)), Color.White);
-                spriteBatch.DrawString(_spriteFont, "3 Player", new Vector2(startTextLeft, startTextTop + (textLineHeight * 3)), Color.White);
-                spriteBatch.DrawString(_spriteFont, "4 Player", new Vector2(startTextLeft, startTextTop + (textLineHeight * 4)), Color.White);
+                spriteBatch.DrawString(_spriteFont, "1 Player", new Vector2(startTextLeft, startTextTop + (textLineHeight * 0.8f)), Color.White);
+                spriteBatch.DrawString(_spriteFont, "2 Player", new Vector2(startTextLeft, startTextTop + (textLineHeight * 1.9f)), Color.White);
+                spriteBatch.DrawString(_spriteFont, "3 Player", new Vector2(startTextLeft, startTextTop + (textLineHeight * 3.0f)), Color.White);
+                spriteBatch.DrawString(_spriteFont, "4 Player", new Vector2(startTextLeft, startTextTop + (textLineHeight * 4.1f)), Color.White);
 
-                spriteBatch.Draw(_cursor, new Rectangle((int)startTextLeft - _cursor.Width - 5, (int)(startTextTop + (textLineHeight * NumPlayers) - 2), _cursor.Width, _cursor.Height), Color.White);
+                spriteBatch.Draw(_cursor, new Rectangle((int)startTextLeft - _cursor.Width - 5, (int)(startTextTop + (textLineHeight * (NumPlayers - 0.2f))), _cursor.Width, _cursor.Height), Color.White);
             }
             else if (_menuState == TitleScreenMenuState.GameSelect)
             {
@@ -126,7 +126,7 @@ namespace RunAndGun
                     spriteBatch.DrawString(_spriteFont, _gameMenu[i], new Vector2(startTextLeft, startTextTop + (textLineHeight * (i + 1))), Color.White);
                 }
 
-                spriteBatch.Draw(_cursor, new Rectangle((int)startTextLeft - _cursor.Width - 5, (int)(startTextTop + (textLineHeight * GameMenuPosition) - 2), _cursor.Width, _cursor.Height), Color.White);
+                spriteBatch.Draw(_cursor, new Rectangle((int)startTextLeft - _cursor.Width - 5, (int)(startTextTop + (textLineHeight * (GameMenuPosition - 0.2f))), _cursor.Width, _cursor.Height), Color.White);
             }
         }
     }
