@@ -112,7 +112,9 @@ namespace RunAndGun
             {
                 _graphics.PreferredBackBufferWidth = 768;
                 _graphics.PreferredBackBufferHeight = 720;
+                _graphics.IsFullScreen = false;
                 Window.AllowUserResizing = true;
+                _graphics.ApplyChanges();
             }
 
             if (LaunchParameters.ContainsKey("LifeCount"))
@@ -136,11 +138,6 @@ namespace RunAndGun
                 DepthFormat.None,
                 0,
                 RenderTargetUsage.DiscardContents);
-
-            _graphics.PreferredBackBufferWidth = 1024;
-            _graphics.PreferredBackBufferHeight = 768;
-            _graphics.IsFullScreen = true;
-            _graphics.ApplyChanges();
 
             _soundGamePause = Content.Load<SoundEffect>("Sounds/gamepause");
             _font = Content.Load<SpriteFont>("spriteFont1");
