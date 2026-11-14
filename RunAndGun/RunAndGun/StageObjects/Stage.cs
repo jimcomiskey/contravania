@@ -700,11 +700,13 @@ namespace RunAndGun
         {
             //Debug.WriteLine("Stage Draw");
 
+            int cameraTileIndex = (int)Math.Floor(cameraPosition.X / TileWidth);
+
             for (int i = 0; i < StageTiles.Count; i++)
             {
                 StageTile t = StageTiles[i];
 
-                if (t.X >= ((int)cameraPosition.X / TileWidth) && (t.X <= ((int)cameraPosition.X / TileWidth) + _screenTileWidth))
+                if (t.X >= cameraTileIndex && t.X <= cameraTileIndex + _screenTileWidth)
                 {
                     int x, y;
 
@@ -712,7 +714,8 @@ namespace RunAndGun
                     {
                         x = (((int)(t.BackgroundGID) - 1) * TileWidth) % _backgroundTileSource[0].Width;
                         y = ((((int)(t.BackgroundGID) - 1) * TileWidth) / _backgroundTileSource[0].Width) * TileHeight;
-                        spriteBatch.Draw(_backgroundTileSource[_tileSourceCurrentFrame], new Rectangle((t.X * TileWidth) - (int)cameraPosition.X, t.Y * TileHeight, TileHeight, TileWidth), new Rectangle(x, y, TileWidth, TileHeight), Color.White);
+                        float drawX = (t.X * TileWidth) - cameraPosition.X;
+                        spriteBatch.Draw(_backgroundTileSource[_tileSourceCurrentFrame], new Vector2(drawX, t.Y * TileHeight), new Rectangle(x, y, TileWidth, TileHeight), Color.White);
                     }                    
 
                 }
@@ -729,7 +732,7 @@ namespace RunAndGun
             {
                 StageTile t = StageTiles[i];
 
-                if (t.X >= ((int)cameraPosition.X / TileWidth) && (t.X <= ((int)cameraPosition.X / TileWidth) + _screenTileWidth))
+                if (t.X >= cameraTileIndex && t.X <= cameraTileIndex + _screenTileWidth)
                 {
                     int x, y;
 
@@ -737,7 +740,8 @@ namespace RunAndGun
                     {
                         x = (((int)(t.DestructionLayer1GID) - _destroyedTileSourceBaseGID) * TileWidth) % _destroyedTileSource.Width;
                         y = ((((int)(t.DestructionLayer1GID) - _destroyedTileSourceBaseGID) * TileWidth) / _destroyedTileSource.Width) * TileHeight;
-                        spriteBatch.Draw(_destroyedTileSource, new Rectangle((t.X * TileWidth) - (int)cameraPosition.X, t.Y * TileHeight, TileHeight, TileWidth), new Rectangle(x, y, TileWidth, TileHeight), Color.White);
+                        float drawX = (t.X * TileWidth) - cameraPosition.X;
+                        spriteBatch.Draw(_destroyedTileSource, new Vector2(drawX, t.Y * TileHeight), new Rectangle(x, y, TileWidth, TileHeight), Color.White);
                     }
                 }
             }

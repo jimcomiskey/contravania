@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Audio;
@@ -39,7 +40,7 @@ namespace RunAndGun
         private ContentManager _worldContent;
 
         private SpriteBatch _spriteBatch;
-        private Matrix _spriteScale;
+        private RenderTarget2D _renderTarget;
 
         //Player player1;
         private List<Player> _players;
@@ -58,6 +59,9 @@ namespace RunAndGun
         public Game()
         {
             CurrentGameState = GameState.TitleScreen;
+
+            IsFixedTimeStep = true;
+            TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
 
             _graphics = new GraphicsDeviceManager(this);
             // Monogame's workaround to have backwards compatibility with XNA. 
@@ -122,17 +126,15 @@ namespace RunAndGun
             _players = new List<Player>();
 
             _spriteBatch = new SpriteBatch(GraphicsDevice);
-
-            float screenscaleWidth =
-                (float)_graphics.GraphicsDevice.Viewport.Width / (float)Game.iScreenModelWidth;
-
-            float screenscaleHeight =
-                (float)_graphics.GraphicsDevice.Viewport.Height / (float)Game.iScreenModelHeight;
-
-            // Create the scale transform for Draw.
-            // Do not scale the sprite depth (Z=1).
-            //SpriteScale = Matrix.CreateScale(screenscale, screenscale, 1);
-            _spriteScale = Matrix.CreateScale(screenscaleWidth, screenscaleHeight, 1);
+            _renderTarget = new RenderTarget2D(
+                GraphicsDevice,
+                (int)iScreenModelWidth,
+                (int)iScreenModelHeight,
+                false,
+                SurfaceFormat.Color,
+                DepthFormat.None,
+                0,
+                RenderTargetUsage.DiscardContents);
 
             _soundGamePause = Content.Load<SoundEffect>("Sounds/gamepause");
             _font = Content.Load<SpriteFont>("spriteFont1");
@@ -330,9 +332,9 @@ namespace RunAndGun
         /// <param name="gameTime">Provides a snapshot of timing values.</param>
         protected override void Draw(GameTime gameTime)
         {
-            //GraphicsDevice.Clear(Color.CornflowerBlue);
+            GraphicsDevice.SetRenderTarget(_renderTarget);
             GraphicsDevice.Clear(Color.Black);
-            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null, _spriteScale);
+            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null);
 
             switch (CurrentGameState)
             {
@@ -344,9 +346,6 @@ namespace RunAndGun
 
                 case GameState.Playing:
                     {
-
-                        //spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
-
                         _currentStage.Draw(_spriteBatch, _currentStage.CameraPosition);
 
                         foreach (Player player in _players)
@@ -361,7 +360,6 @@ namespace RunAndGun
                             }
                         }
 
-                        // Draw the Player Projectiles
                         for (int i = 0; i < _currentStage.Projectiles.Count; i++)
                         {
                             _currentStage.Projectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
@@ -372,26 +370,37 @@ namespace RunAndGun
                             _currentStage.EnemyProjectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
                         }
 
-
-                        //spriteBatch.DrawString(font, players[0].IsOnStairs.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y ), Color.Red);
                         if (this.LaunchParameters.ContainsKey("DisplayDebugInfo"))
                         {
                             _spriteBatch.DrawString(_font, _players[0].WorldPosition.X.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y), Color.Red);
-                            //spriteBatch.DrawString(font, players[0].WorldPosition.Y.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 20), Color.Red);
                             _spriteBatch.DrawString(_font, (_players[0].BoundingBox().Bottom / _currentStage.TileHeight).ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 20), Color.Red);
 
                             _spriteBatch.DrawString(_font, string.Format("IsOnGround: {0}", _players[0].IsOnGround), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 40), Color.Blue);
-                            //spriteBatch.DrawString(font, players[0].IsOnStairsRight.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 60), Color.Red);
                         }
 
                         break;
-                    } // GameState.Playing
+                    }
             }
-
-            //spriteBatch.DrawString(font, "gameTime: " + gameTime.ElapsedGameTime.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y ), Color.Red);
 
             _spriteBatch.End();
 
+            GraphicsDevice.SetRenderTarget(null);
+            GraphicsDevice.Clear(Color.Black);
+
+            int backBufferWidth = GraphicsDevice.PresentationParameters.BackBufferWidth;
+            int backBufferHeight = GraphicsDevice.PresentationParameters.BackBufferHeight;
+            float screenScale = Math.Min((float)backBufferWidth / iScreenModelWidth, (float)backBufferHeight / iScreenModelHeight);
+            int renderWidth = (int)(iScreenModelWidth * screenScale);
+            int renderHeight = (int)(iScreenModelHeight * screenScale);
+            Rectangle destinationRect = new Rectangle(
+                (backBufferWidth - renderWidth) / 2,
+                (backBufferHeight - renderHeight) / 2,
+                renderWidth,
+                renderHeight);
+
+            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null);
+            _spriteBatch.Draw(_renderTarget, destinationRect, Color.White);
+            _spriteBatch.End();
 
             base.Draw(gameTime);
         }
