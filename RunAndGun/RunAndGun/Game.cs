@@ -349,7 +349,17 @@ namespace RunAndGun
 
                 case GameState.Playing:
                     {
-                        _currentStage.Draw(_spriteBatch, _currentStage.CameraPosition);
+                        bool drawBossForegroundAfterPlayer = false;
+                        foreach (Player player in _players)
+                        {
+                            if (player.IsInBossExitInterior)
+                            {
+                                drawBossForegroundAfterPlayer = true;
+                                break;
+                            }
+                        }
+
+                        _currentStage.Draw(_spriteBatch, _currentStage.CameraPosition, !drawBossForegroundAfterPlayer);
 
                         foreach (Player player in _players)
                         {
@@ -362,6 +372,9 @@ namespace RunAndGun
                                 player.Draw(_spriteBatch);
                             }
                         }
+
+                        if (drawBossForegroundAfterPlayer)
+                            _currentStage.DrawBossExitForeground(_spriteBatch);
 
                         for (int i = 0; i < _currentStage.Projectiles.Count; i++)
                         {

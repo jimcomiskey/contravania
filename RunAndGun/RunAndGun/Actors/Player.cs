@@ -24,6 +24,15 @@ namespace RunAndGun.Actors
         public enum GunDirection { StraightUp, High, Low, Neutral, StraightDown };
         public GunDirection gunDirection;
 
+        private enum BossExitPhase { None, Drop, Approach, Jump, Run, Complete }
+        private BossExitPhase _bossExitPhase;
+        private float _bossExitTakeoffX;
+        private float _bossExitInteriorX;
+        private float _bossExitEndX;
+        private float _bossExitGroundY;
+        private bool _bossExitJumpStarted;
+        public bool IsInBossExitInterior { get { return _bossExitPhase == BossExitPhase.Run; } }
+
 #endregion
 
         // for drawing prone sprite, and offsetting origin point of bullets
@@ -253,6 +262,13 @@ namespace RunAndGun.Actors
         // Update the player animation
         public void Update(CVGameTime gameTime)
         {
+            if (_bossExitPhase != BossExitPhase.None)
+            {
+                if (!_game.GamePaused)
+                    UpdateBossExit(gameTime);
+                return;
+            }
+
             this.GetInput();
 
             if (!PreviousInputState.StartButtonPressed && CurrentInputState.StartButtonPressed)
@@ -296,6 +312,104 @@ namespace RunAndGun.Actors
             }
 
         }
+
+        public void BeginBossExit(float bossPositionX, float screenRightX)
+        {
+            _bossExitTakeoffX = bossPositionX - Width;
+            _bossExitInteriorX = bossPositionX + Width;
+            _bossExitEndX = screenRightX + Width;
+            _bossExitGroundY = WorldPosition.Y;
+            _bossExitJumpStarted = false;
+            playerDirection = PlayerDirection.Right;
+            Velocity = Vector2.Zero;
+            IsJumping = false;
+            JumpInProgress = false;
+            JumpTime = 0;
+            WasJumping = false;
+            _dropInProgress = false;
+            _isProne = false;
+            MovingTowardsStairs = false;
+            MovingUpStairs = false;
+            MovingDownStairs = false;
+            SecuringStairStep = false;
+            IsDying = false;
+            _deathAnimation.Active = false;
+            Visible = true;
+            _bossExitPhase = BossExitPhase.Drop;
+        }
+
+        private void UpdateBossExit(CVGameTime gameTime)
+        {
+            playerDirection = PlayerDirection.Right;
+            IsJumping = false;
+            CurrentInputState.Reset();
+            PreviousInputState.Reset();
+
+            switch (_bossExitPhase)
+            {
+                case BossExitPhase.Drop:
+                    Velocity.X = 0;
+                    base.ApplyPhysics(gameTime);
+                    if (IsOnGround)
+                    {
+                        _bossExitGroundY = WorldPosition.Y;
+                        _bossExitPhase = BossExitPhase.Approach;
+                    }
+                    break;
+
+                case BossExitPhase.Approach:
+                    CurrentInputState.DirectionRight = true;
+                    CurrentInputState.Movement = 1f;
+                    Move(gameTime);
+                    ApplyPhysics(gameTime);
+                    if (IsOnGround)
+                        _bossExitGroundY = WorldPosition.Y;
+                    if (WorldPosition.X >= _bossExitTakeoffX)
+                        _bossExitPhase = BossExitPhase.Jump;
+                    break;
+
+                case BossExitPhase.Jump:
+                    CurrentInputState.DirectionRight = true;
+                    CurrentInputState.Movement = 1f;
+                    if (IsOnGround && !_bossExitJumpStarted)
+                    {
+                        JumpTime = 0;
+                        WasJumping = false;
+                        IsJumping = true;
+                        JumpInProgress = true;
+                        _bossExitJumpStarted = true;
+                    }
+                    Move(gameTime);
+                    ApplyPhysics(gameTime);
+                    if (WorldPosition.X >= _bossExitInteriorX)
+                    {
+                        WorldPosition.Y = _bossExitGroundY + 8f;
+                        Velocity.Y = 0;
+                        JumpInProgress = false;
+                        _bossExitPhase = BossExitPhase.Run;
+                    }
+                    break;
+
+                case BossExitPhase.Run:
+                    JumpInProgress = false;
+                    Velocity.X = MaxGroundVelocity;
+                    WorldPosition.X += MaxGroundVelocity;
+                    WorldPosition.Y = _bossExitGroundY + 8f;
+                    if (WorldPosition.X >= _bossExitEndX)
+                    {
+                        Velocity = Vector2.Zero;
+                        Visible = false;
+                        _bossExitPhase = BossExitPhase.Complete;
+                    }
+                    break;
+
+                case BossExitPhase.Complete:
+                    return;
+            }
+
+            UpdateAnimations(gameTime);
+        }
+
         public void Spawn()
         {
             //Position.X = currentStage.CameraPosition + new Vector2(5, 0);
@@ -846,17 +960,20 @@ namespace RunAndGun.Actors
             }
             
             // do not allow player to move off left side of camera view.
-            this.WorldPosition.X = MathHelper.Clamp(this.WorldPosition.X, CurrentStage.CameraPosition.X, this.WorldPosition.X);
-
-            if (!CurrentStage.AutoScroll)
+            if (_bossExitPhase == BossExitPhase.None)
             {
-                if (this.WorldPosition.X > this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3))
-                    CurrentStage.CameraPosition.X += this.WorldPosition.X - (this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3));
+                this.WorldPosition.X = MathHelper.Clamp(this.WorldPosition.X, CurrentStage.CameraPosition.X, this.WorldPosition.X);
 
-                if (this.WorldPosition.X > (this.CurrentStage.MapWidth * CurrentStage.TileWidth - Game.iScreenModelWidth ))
+                if (!CurrentStage.AutoScroll)
                 {
-                    if (CurrentStage.Game.CurrentGame == Game.GameType.Contra)
-                        CurrentStage.AutoScroll = true;
+                    if (this.WorldPosition.X > this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3))
+                        CurrentStage.CameraPosition.X += this.WorldPosition.X - (this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3));
+
+                    if (this.WorldPosition.X > (this.CurrentStage.MapWidth * CurrentStage.TileWidth - Game.iScreenModelWidth ))
+                    {
+                        if (CurrentStage.Game.CurrentGame == Game.GameType.Contra)
+                            CurrentStage.AutoScroll = true;
+                    }
                 }
             }
 
@@ -954,7 +1071,7 @@ namespace RunAndGun.Actors
 
                     if (stageTile != null)
                     {
-                        if (stageTile.IsImpassable())
+                        if (stageTile.IsImpassable() && _bossExitPhase != BossExitPhase.Jump)
                         {
                             Rectangle tilebounds = CurrentStage.getTileBoundsByGridPosition(x, y);
                             Vector2 depth = RectangleExtensions.GetIntersectionDepth(playerbounds, tilebounds);

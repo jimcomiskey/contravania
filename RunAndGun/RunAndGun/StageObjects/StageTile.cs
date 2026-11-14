@@ -26,7 +26,7 @@ namespace RunAndGun
         
         public bool IsImpassable()
         {
-            if (CollisionType == TileCollisionType.Impassable)
+            if (CollisionType == TileCollisionType.Impassable && Status != TileStatus.Destroyed)
                 return true;
             else
                 return false;

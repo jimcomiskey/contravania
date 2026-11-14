@@ -94,6 +94,7 @@ namespace RunAndGun
         private Song _gameplayMusic;
         private Song _fanfare;
         private SoundEffect _redalertSound;
+        private Enemy _completionBoss;
 
         // The rate at which the enemies appear
         private TimeSpan _enemySpawnTime;
@@ -696,7 +697,7 @@ namespace RunAndGun
 
         
 
-        public void Draw(SpriteBatch spriteBatch, Vector2 cameraPosition)
+        public void Draw(SpriteBatch spriteBatch, Vector2 cameraPosition, bool drawForegroundObjects = true)
         {
             //Debug.WriteLine("Stage Draw");
 
@@ -728,23 +729,7 @@ namespace RunAndGun
                     s.Draw(spriteBatch);
             }
 
-            for (int i = 0; i < StageTiles.Count; i++)
-            {
-                StageTile t = StageTiles[i];
-
-                if (t.X >= cameraTileIndex && t.X <= cameraTileIndex + _screenTileWidth)
-                {
-                    int x, y;
-
-                    if (t.Status == StageTile.TileStatus.Destroyed)
-                    {
-                        x = (((int)(t.DestructionLayer1GID) - _destroyedTileSourceBaseGID) * TileWidth) % _destroyedTileSource.Width;
-                        y = ((((int)(t.DestructionLayer1GID) - _destroyedTileSourceBaseGID) * TileWidth) / _destroyedTileSource.Width) * TileHeight;
-                        float drawX = (t.X * TileWidth) - cameraPosition.X;
-                        spriteBatch.Draw(_destroyedTileSource, new Vector2(drawX, t.Y * TileHeight), new Rectangle(x, y, TileWidth, TileHeight), Color.White);
-                    }
-                }
-            }
+            DrawDestroyedTiles(spriteBatch, cameraPosition);
 
             for (int i = 0; i < ActiveEnemies.Count; i++)
             {
@@ -755,11 +740,8 @@ namespace RunAndGun
                 ActiveEnemies[i].Draw(spriteBatch);
             }
 
-            foreach (StageObject s in uniqueForegroundObjects)
-            {
-                if (s.VisibleRectangle().Intersects(this.ScreenCoordinates()))
-                    s.Draw(spriteBatch);
-            }
+            if (drawForegroundObjects)
+                DrawForegroundObjects(spriteBatch);
             
             // Draw the explosions
             for (int i = 0; i < _explosions.Count; i++)
@@ -781,6 +763,58 @@ namespace RunAndGun
                 }
             }
 
+        }
+
+        public void DrawForegroundObjects(SpriteBatch spriteBatch)
+        {
+            foreach (StageObject s in uniqueForegroundObjects)
+            {
+                if (s.VisibleRectangle().Intersects(this.ScreenCoordinates()))
+                    s.Draw(spriteBatch);
+            }
+        }
+
+        public void DrawBossExitForeground(SpriteBatch spriteBatch)
+        {
+            DrawUndestroyedBossTiles(spriteBatch);
+            DrawForegroundObjects(spriteBatch);
+        }
+
+        private void DrawUndestroyedBossTiles(SpriteBatch spriteBatch)
+        {
+            if (_completionBoss == null)
+                return;
+
+            int firstBossTileX = (int)Math.Floor((_completionBoss.WorldPosition.X - 24) / TileWidth);
+            int lastBossTileX = firstBossTileX + 3;
+
+            foreach (StageTile tile in StageTiles)
+            {
+                if (tile.X < firstBossTileX || tile.X > lastBossTileX || tile.Y < 2 || tile.Y > 6 ||
+                    tile.DestructionLayer1GID != 0 || tile.BackgroundGID == 0)
+                    continue;
+
+                int sourceX = (((int)tile.BackgroundGID - 1) * TileWidth) % _backgroundTileSource[0].Width;
+                int sourceY = ((((int)tile.BackgroundGID - 1) * TileWidth) / _backgroundTileSource[0].Width) * TileHeight;
+                float drawX = (tile.X * TileWidth) - CameraPosition.X;
+                spriteBatch.Draw(_backgroundTileSource[_tileSourceCurrentFrame], new Vector2(drawX, tile.Y * TileHeight), new Rectangle(sourceX, sourceY, TileWidth, TileHeight), Color.White);
+            }
+        }
+
+        private void DrawDestroyedTiles(SpriteBatch spriteBatch, Vector2 cameraPosition)
+        {
+            int cameraTileIndex = (int)Math.Floor(cameraPosition.X / TileWidth);
+
+            foreach (StageTile tile in StageTiles)
+            {
+                if (tile.Status != StageTile.TileStatus.Destroyed || tile.X < cameraTileIndex || tile.X > cameraTileIndex + _screenTileWidth)
+                    continue;
+
+                int sourceX = (((int)tile.DestructionLayer1GID - _destroyedTileSourceBaseGID) * TileWidth) % _destroyedTileSource.Width;
+                int sourceY = ((((int)tile.DestructionLayer1GID - _destroyedTileSourceBaseGID) * TileWidth) / _destroyedTileSource.Width) * TileHeight;
+                float drawX = (tile.X * TileWidth) - cameraPosition.X;
+                spriteBatch.Draw(_destroyedTileSource, new Vector2(drawX, tile.Y * TileHeight), new Rectangle(sourceX, sourceY, TileWidth, TileHeight), Color.White);
+            }
         }
 
         public void Update(CVGameTime gameTime, List<Player> players)
@@ -814,6 +848,10 @@ namespace RunAndGun
                     else if (!fanfarePlaying)
                     {
                         fanfarePlaying = true;
+                        foreach (Player player in Players)
+                        {
+                            player.BeginBossExit(_completionBoss.WorldPosition.X, CameraPosition.X + Game.iScreenModelWidth);
+                        }
                         MediaPlayer.Play(_fanfare);
                         MediaPlayer.IsRepeating = false;
                     }
@@ -851,7 +889,8 @@ namespace RunAndGun
             UpdateStageObjects(gameTime, uniqueForegroundObjects);
 
 
-            HandleCollisions(gameTime, players);
+            if (!ProgresstoNextLevel)
+                HandleCollisions(gameTime, players);
 
         }
 
@@ -1107,6 +1146,8 @@ namespace RunAndGun
         
         public void StartComplete(CVGameTime gameTime, Enemy boss)
         {
+            _completionBoss = boss;
+
             // destroy all enemies on screen
             for (int i = 0; i < this.ActiveEnemies.Count; i++)
             {
