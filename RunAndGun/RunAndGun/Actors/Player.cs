@@ -730,10 +730,16 @@ namespace RunAndGun.Actors
                 {
                     if (this.Gun.RecoilTimeRemaining <= 0)
                     {
-                        if (this.playerDirection == Player.PlayerDirection.Right)
-                            FireGun(new Vector2(this.WorldPosition.X + this.Width - 4, this.WorldPosition.Y + 18), Gun);
-                        else
-                            FireGun(new Vector2(this.WorldPosition.X + 4, this.WorldPosition.Y + 18), Gun);
+                        int facing = (int)this.playerDirection;
+                        float muzzleX = this.WorldPosition.X + (facing > 0 ? this.Width - 4 : 4);
+                        float muzzleY = this.WorldPosition.Y + 18 + (this._isInWater ? 8 : 0);
+
+                        if (this._isInWater && (gunDirection == GunDirection.Neutral || gunDirection == GunDirection.High))
+                            muzzleX += 5 * facing;
+                        if (this._isInWater && gunDirection == GunDirection.Neutral)
+                            muzzleY += 3;
+
+                        FireGun(new Vector2(muzzleX, muzzleY), Gun);
                         
                     }
                 }
@@ -1340,7 +1346,31 @@ namespace RunAndGun.Actors
             }
             else if (_isInWater)
             {
-                _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.Wading, torsoOffset);
+                if (Gun.RecoilTimeRemaining > 0)
+                {
+                    _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.Underwater);
+
+                    if (gunDirection == GunDirection.High)
+                    {
+                        _playermiscsprites.DrawWaterGunPose(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.GunHigh, torsoOffset);
+                    }
+                    else if (gunDirection == GunDirection.Low)
+                    {
+                        _playermiscsprites.DrawWaterGunPose(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.GunLow, torsoOffset);
+                    }
+                    else if (gunDirection == GunDirection.StraightUp)
+                    {
+                        _playermiscsprites.DrawWaterGunPose(spriteBatch, playerDirection, 1.0f, PlayerSpriteCollection.PlayerSpriteTypes.GunStraightUp, torsoOffset);
+                    }
+                    else
+                    {
+                        _playermiscsprites.DrawWaterGunPose(spriteBatch, playerDirection, 1.0f, PlayerSpriteCollection.PlayerSpriteTypes.GunNeutral, torsoOffset);
+                    }
+                }
+                else
+                {
+                    _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.Wading, torsoOffset);
+                }
             }
             else
             {

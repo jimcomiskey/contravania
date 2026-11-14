@@ -71,15 +71,20 @@ namespace RunAndGun.Animations
         }
         public void Draw(SpriteBatch spriteBatch, Player.PlayerDirection dir, float depth, PlayerSpriteTypes spriteType, Vector2 offset)
         {
-            int iYOffSet = 0;
+            int iYOffSet = spriteType == PlayerSpriteTypes.Wading || spriteType == PlayerSpriteTypes.Underwater ? 8 : -4;
 
-            if (spriteType == PlayerSpriteTypes.Wading || spriteType == PlayerSpriteTypes.Underwater)
-                iYOffSet = 8;
-            else
-                iYOffSet = -4;
+            Draw(spriteBatch, dir, depth, spriteType, offset, iYOffSet);
+        }
 
+        public void DrawWaterGunPose(SpriteBatch spriteBatch, Player.PlayerDirection dir, float depth, PlayerSpriteTypes spriteType, Vector2 offset)
+        {
+            Draw(spriteBatch, dir, depth, spriteType, offset, 8);
+        }
+
+        private void Draw(SpriteBatch spriteBatch, Player.PlayerDirection dir, float depth, PlayerSpriteTypes spriteType, Vector2 offset, int verticalOffset)
+        {
             sourceRect = new Rectangle((int)spriteType * FrameWidth, 0, FrameWidth, FrameHeight);
-            destinationRect = new Rectangle((int)(ScreenPosition.X + offset.X), (int)(ScreenPosition.Y + iYOffSet + offset.Y), FrameWidth, FrameHeight);
+            destinationRect = new Rectangle((int)(ScreenPosition.X + offset.X), (int)(ScreenPosition.Y + verticalOffset + offset.Y), FrameWidth, FrameHeight);
 
             if (dir == Player.PlayerDirection.Left)
             {
