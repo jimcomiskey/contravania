@@ -697,7 +697,7 @@ namespace RunAndGun
 
         
 
-        public void Draw(SpriteBatch spriteBatch, Vector2 cameraPosition, bool drawForegroundObjects = true)
+        public void Draw(SpriteBatch spriteBatch, Vector2 cameraPosition)
         {
             //Debug.WriteLine("Stage Draw");
 
@@ -740,9 +740,6 @@ namespace RunAndGun
                 ActiveEnemies[i].Draw(spriteBatch);
             }
 
-            if (drawForegroundObjects)
-                DrawForegroundObjects(spriteBatch);
-            
             // Draw the explosions
             for (int i = 0; i < _explosions.Count; i++)
             {
@@ -771,33 +768,6 @@ namespace RunAndGun
             {
                 if (s.VisibleRectangle().Intersects(this.ScreenCoordinates()))
                     s.Draw(spriteBatch);
-            }
-        }
-
-        public void DrawBossExitForeground(SpriteBatch spriteBatch)
-        {
-            DrawUndestroyedBossTiles(spriteBatch);
-            DrawForegroundObjects(spriteBatch);
-        }
-
-        private void DrawUndestroyedBossTiles(SpriteBatch spriteBatch)
-        {
-            if (_completionBoss == null)
-                return;
-
-            int firstBossTileX = (int)Math.Floor((_completionBoss.WorldPosition.X - 24) / TileWidth);
-            int lastBossTileX = firstBossTileX + 3;
-
-            foreach (StageTile tile in StageTiles)
-            {
-                if (tile.X < firstBossTileX || tile.X > lastBossTileX || tile.Y < 2 || tile.Y > 6 ||
-                    tile.DestructionLayer1GID != 0 || tile.BackgroundGID == 0)
-                    continue;
-
-                int sourceX = (((int)tile.BackgroundGID - 1) * TileWidth) % _backgroundTileSource[0].Width;
-                int sourceY = ((((int)tile.BackgroundGID - 1) * TileWidth) / _backgroundTileSource[0].Width) * TileHeight;
-                float drawX = (tile.X * TileWidth) - CameraPosition.X;
-                spriteBatch.Draw(_backgroundTileSource[_tileSourceCurrentFrame], new Vector2(drawX, tile.Y * TileHeight), new Rectangle(sourceX, sourceY, TileWidth, TileHeight), Color.White);
             }
         }
 
@@ -850,7 +820,7 @@ namespace RunAndGun
                         fanfarePlaying = true;
                         foreach (Player player in Players)
                         {
-                            player.BeginBossExit(_completionBoss.WorldPosition.X, CameraPosition.X + Game.iScreenModelWidth);
+                            player.BeginBossExit(_completionBoss.WorldPosition, CameraPosition.X + Game.iScreenModelWidth);
                         }
                         MediaPlayer.Play(_fanfare);
                         MediaPlayer.IsRepeating = false;

@@ -29,9 +29,8 @@ namespace RunAndGun.Actors
         private float _bossExitTakeoffX;
         private float _bossExitInteriorX;
         private float _bossExitEndX;
-        private float _bossExitGroundY;
+        private float _bossExitInteriorY;
         private bool _bossExitJumpStarted;
-        public bool IsInBossExitInterior { get { return _bossExitPhase == BossExitPhase.Run; } }
 
 #endregion
 
@@ -313,12 +312,14 @@ namespace RunAndGun.Actors
 
         }
 
-        public void BeginBossExit(float bossPositionX, float screenRightX)
+        public void BeginBossExit(Vector2 bossPosition, float screenRightX)
         {
-            _bossExitTakeoffX = bossPositionX - Width;
-            _bossExitInteriorX = bossPositionX + Width;
+            const float openingFloorOffset = 33f;
+            const float runningFeetOffset = 40f;
+            _bossExitTakeoffX = bossPosition.X - Width;
+            _bossExitInteriorX = bossPosition.X + Width;
             _bossExitEndX = screenRightX + Width;
-            _bossExitGroundY = WorldPosition.Y;
+            _bossExitInteriorY = bossPosition.Y + openingFloorOffset - runningFeetOffset;
             _bossExitJumpStarted = false;
             playerDirection = PlayerDirection.Right;
             Velocity = Vector2.Zero;
@@ -352,7 +353,6 @@ namespace RunAndGun.Actors
                     base.ApplyPhysics(gameTime);
                     if (IsOnGround)
                     {
-                        _bossExitGroundY = WorldPosition.Y;
                         _bossExitPhase = BossExitPhase.Approach;
                     }
                     break;
@@ -362,8 +362,6 @@ namespace RunAndGun.Actors
                     CurrentInputState.Movement = 1f;
                     Move(gameTime);
                     ApplyPhysics(gameTime);
-                    if (IsOnGround)
-                        _bossExitGroundY = WorldPosition.Y;
                     if (WorldPosition.X >= _bossExitTakeoffX)
                         _bossExitPhase = BossExitPhase.Jump;
                     break;
@@ -383,9 +381,11 @@ namespace RunAndGun.Actors
                     ApplyPhysics(gameTime);
                     if (WorldPosition.X >= _bossExitInteriorX)
                     {
-                        WorldPosition.Y = _bossExitGroundY + 8f;
+                        WorldPosition.Y = _bossExitInteriorY;
                         Velocity.Y = 0;
                         JumpInProgress = false;
+                        _isInWater = false;
+                        gunDirection = GunDirection.Neutral;
                         _bossExitPhase = BossExitPhase.Run;
                     }
                     break;
@@ -394,7 +394,7 @@ namespace RunAndGun.Actors
                     JumpInProgress = false;
                     Velocity.X = MaxGroundVelocity;
                     WorldPosition.X += MaxGroundVelocity;
-                    WorldPosition.Y = _bossExitGroundY + 8f;
+                    WorldPosition.Y = _bossExitInteriorY;
                     if (WorldPosition.X >= _bossExitEndX)
                     {
                         Velocity = Vector2.Zero;

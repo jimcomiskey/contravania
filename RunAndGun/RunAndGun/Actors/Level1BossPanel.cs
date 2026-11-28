@@ -29,7 +29,7 @@ namespace RunAndGun.Actors
             ExplosionSound = content.Load<SoundEffect>("Sounds/Explosion3");
 
             CollisionIsHazardous = false;
-            _health = 50;            
+            _health = 50;
 
         }
 
