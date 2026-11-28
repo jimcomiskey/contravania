@@ -248,7 +248,7 @@ namespace RunAndGun.Actors
 
             for (int i = 0; i < data.Length; i++)
             {
-                data[i].R = 255;
+                data[i] = Color.Red;
             }
 
             txt.SetData(data);
