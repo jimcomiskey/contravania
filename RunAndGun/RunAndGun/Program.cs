@@ -21,7 +21,15 @@ namespace RunAndGun
 
         private static void LoadSettings(Game game)
         {
-            string settingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+            LoadSettingsFile(game, Path.Combine(AppContext.BaseDirectory, "appsettings.json"));
+
+            string localSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.local.json");
+            if (File.Exists(localSettingsPath))
+                LoadSettingsFile(game, localSettingsPath);
+        }
+
+        private static void LoadSettingsFile(Game game, string settingsPath)
+        {
             using JsonDocument settingsDocument = JsonDocument.Parse(File.ReadAllText(settingsPath));
             JsonElement gameSettings = settingsDocument.RootElement.GetProperty("Game");
 
@@ -36,6 +44,7 @@ namespace RunAndGun
                     _ => throw new InvalidDataException($"Game setting '{setting.Name}' must be a string, number, or boolean.")
                 };
 
+                game.LaunchParameters.Remove(setting.Name);
                 if (setting.Value.ValueKind == JsonValueKind.False && setting.Name != "WindowedMode")
                     continue;
 
