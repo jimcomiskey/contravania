@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -93,6 +93,10 @@ namespace RunAndGun
         // The music played during gameplay
         private Song _gameplayMusic;
         private Song _fanfare;
+        // When the stage's music comes from the player's ROM, the sound driver plays it instead of the Song content above.
+        private bool _useRomMusic;
+        private int _romMusicId;
+        private const int FanfareSoundId = 0x4E; // the stage-complete jingle in the ROM's sound table
         private SoundEffect _redalertSound;
         private Enemy _completionBoss;
 
@@ -161,6 +165,7 @@ namespace RunAndGun
 
                 _gameplayMusic = worldcontent.Load<Song>("Music/Contra - Jungle Theme");
                 _fanfare = worldcontent.Load<Song>("Music/fanfare");
+                _useRomMusic = useRomData && RomAudio.Available && RomData.TryGetStageMusicId(stageid, out _romMusicId);
                 
                 PlayMusic();
 
@@ -439,7 +444,17 @@ namespace RunAndGun
 
         public void PlayMusic()
         {
-            if (!Game.LaunchParameters.ContainsKey("DoNotPlayMusic"))
+            if (_useRomMusic)
+            {
+                if (!Game.LaunchParameters.ContainsKey("DoNotPlayMusic"))
+                {
+                    if (RomAudio.IsPaused)
+                        RomAudio.Resume();
+                    else
+                        RomAudio.PlayMusic(_romMusicId);
+                }
+            }
+            else if (!Game.LaunchParameters.ContainsKey("DoNotPlayMusic"))
             {
                 // Due to the way the MediaPlayer plays music,
                 // we have to catch the exception. Music will play when the game is not tethered
@@ -459,7 +474,10 @@ namespace RunAndGun
         }
         public void PauseMusic()
         {
-            MediaPlayer.Pause();
+            if (_useRomMusic)
+                RomAudio.Pause();
+            else
+                MediaPlayer.Pause();
         }
 
         public StageTile getStageTileByWorldPosition(int x, int y)
@@ -874,10 +892,17 @@ namespace RunAndGun
                         {
                             player.BeginBossExit(_completionBoss.WorldPosition, CameraPosition.X + Game.iScreenModelWidth);
                         }
-                        MediaPlayer.Play(_fanfare);
-                        MediaPlayer.IsRepeating = false;
+                        if (_useRomMusic)
+                        {
+                            RomAudio.PlayMusic(FanfareSoundId);
+                        }
+                        else
+                        {
+                            MediaPlayer.Play(_fanfare);
+                            MediaPlayer.IsRepeating = false;
+                        }
                     }
-                    else if (MediaPlayer.State == MediaState.Stopped)
+                    else if (_useRomMusic ? !RomAudio.IsPlaying : MediaPlayer.State == MediaState.Stopped)
                     {
                         StageIsComplete = true;
                     }
@@ -1180,6 +1205,8 @@ namespace RunAndGun
             }
 
             MediaPlayer.Stop();
+            if (_useRomMusic)
+                RomAudio.Stop();
 
             ProgresstoNextLevel = true;
 

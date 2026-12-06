@@ -144,6 +144,9 @@ namespace RunAndGun
             _soundGamePause = Content.Load<SoundEffect>("Sounds/gamepause");
             _font = Content.Load<SpriteFont>("spriteFont1");
 
+            if (!LaunchParameters.ContainsKey("DoNotUseRomAudio"))
+                RomAudio.Initialize();
+
             _titleScreen = new TitleScreen();
             _titleScreen.Initialize(Content, _font);
 
@@ -152,10 +155,13 @@ namespace RunAndGun
         protected override void UnloadContent()
         {
             MediaPlayer.Stop();
+            RomAudio.Shutdown();
         }
 
         protected override void Update(GameTime gameTime)
         {
+            RomAudio.Update();
+
             if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || Microsoft.Xna.Framework.Input.Keyboard.GetState().IsKeyDown(Keys.Escape))
                 this.Exit();
 

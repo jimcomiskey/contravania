@@ -39,6 +39,39 @@ namespace RunAndGun
             return LevelStageIds.TryGetValue(level, out stageId);
         }
 
+        private static byte[] _soundPrg;
+
+        /// <summary>A PRG-sized array holding the ROM's sound driver and samples, or null when no ROM data is available.</summary>
+        public static byte[] SoundPrg
+        {
+            get
+            {
+                if (_soundPrg == null && _manifest != null)
+                {
+                    byte[] banks = RomAssetGenerator.ReadSoundBanks(_directory);
+                    if (banks != null)
+                        _soundPrg = SoundDriver.ExpandBanks(banks);
+                }
+                return _soundPrg;
+            }
+        }
+
+        /// <summary>The music the ROM starts for a stage (from the ROM's own level table). False when the stage is not a ROM stage.</summary>
+        public static bool TryGetStageMusicId(string stageId, out int musicId)
+        {
+            musicId = 0;
+            if (SoundPrg == null)
+                return false;
+            foreach (KeyValuePair<int, string> level in LevelStageIds)
+            {
+                if (level.Value == stageId)
+                {
+                    musicId = SoundDriver.LevelMusicId(SoundPrg, level.Key);
+                    return true;
+                }
+            }
+            return false;
+        }
         private static string _directory;
         private static RomAssetGenerator.Manifest _manifest;
 
@@ -57,6 +90,7 @@ namespace RunAndGun
         public static void Prepare(IDictionary<string, string> settings)
         {
             _manifest = null;
+            _soundPrg = null;
             if (settings.ContainsKey("DoNotUseRomData"))
                 return;
 
