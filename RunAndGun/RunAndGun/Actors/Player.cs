@@ -842,7 +842,7 @@ namespace RunAndGun.Actors
                     {
                         int facing = (int)this.playerDirection;
                         float muzzleX = this.WorldPosition.X + (facing > 0 ? this.Width - 4 : 4);
-                        float muzzleY = this.WorldPosition.Y + 18 + (this._isInWater ? 8 : 0);
+                        float muzzleY = this.WorldPosition.Y + 18 + (this._isInWater ? 14 : 0);
 
                         if (this._isInWater && (gunDirection == GunDirection.Neutral || gunDirection == GunDirection.High))
                             muzzleX += 5 * facing;
@@ -1461,8 +1461,6 @@ namespace RunAndGun.Actors
             {
                 if (Gun.RecoilTimeRemaining > 0)
                 {
-                    _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.Underwater);
-
                     if (gunDirection == GunDirection.High)
                     {
                         _playermiscsprites.DrawWaterGunPose(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.GunHigh, torsoOffset);
@@ -1479,6 +1477,9 @@ namespace RunAndGun.Actors
                     {
                         _playermiscsprites.DrawWaterGunPose(spriteBatch, playerDirection, 1.0f, PlayerSpriteCollection.PlayerSpriteTypes.GunNeutral, torsoOffset);
                     }
+
+                    // the ripple goes on top so that the lower part of the torso looks submerged
+                    _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.Underwater);
                 }
                 else
                 {

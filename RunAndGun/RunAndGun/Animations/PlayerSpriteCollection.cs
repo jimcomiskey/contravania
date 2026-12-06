@@ -69,22 +69,36 @@ namespace RunAndGun.Animations
         {
             Draw(spriteBatch, dir, depth, spriteType, new Vector2(0, 0));
         }
+        // The wading frame holds the body plus a bit of ripple; only its top rows (the body) are drawn.
+        // The ripple animation (the underwater frame) is drawn below it and in front, so the lower body looks submerged.
+        // The player's feet, and so the water surface, are 40px below the sprite origin.
+        private const int WaterBodyOffset = 14;
+        private const int WaterRippleOffset = 16;
+        private const int WadingBodyRows = 24;
+
         public void Draw(SpriteBatch spriteBatch, Player.PlayerDirection dir, float depth, PlayerSpriteTypes spriteType, Vector2 offset)
         {
-            int iYOffSet = spriteType == PlayerSpriteTypes.Wading || spriteType == PlayerSpriteTypes.Underwater ? 8 : -4;
+            if (spriteType == PlayerSpriteTypes.Wading)
+            {
+                Draw(spriteBatch, dir, depth, PlayerSpriteTypes.Wading, offset, WaterBodyOffset, WadingBodyRows);
+                Draw(spriteBatch, dir, depth, PlayerSpriteTypes.Underwater, offset, WaterRippleOffset, FrameHeight);
+                return;
+            }
 
-            Draw(spriteBatch, dir, depth, spriteType, offset, iYOffSet);
+            int iYOffSet = spriteType == PlayerSpriteTypes.Underwater ? WaterRippleOffset : -4;
+
+            Draw(spriteBatch, dir, depth, spriteType, offset, iYOffSet, FrameHeight);
         }
 
         public void DrawWaterGunPose(SpriteBatch spriteBatch, Player.PlayerDirection dir, float depth, PlayerSpriteTypes spriteType, Vector2 offset)
         {
-            Draw(spriteBatch, dir, depth, spriteType, offset, 8);
+            Draw(spriteBatch, dir, depth, spriteType, offset, WaterBodyOffset, FrameHeight);
         }
 
-        private void Draw(SpriteBatch spriteBatch, Player.PlayerDirection dir, float depth, PlayerSpriteTypes spriteType, Vector2 offset, int verticalOffset)
+        private void Draw(SpriteBatch spriteBatch, Player.PlayerDirection dir, float depth, PlayerSpriteTypes spriteType, Vector2 offset, int verticalOffset, int height)
         {
-            sourceRect = new Rectangle((int)spriteType * FrameWidth, 0, FrameWidth, FrameHeight);
-            destinationRect = new Rectangle((int)(ScreenPosition.X + offset.X), (int)(ScreenPosition.Y + verticalOffset + offset.Y), FrameWidth, FrameHeight);
+            sourceRect = new Rectangle((int)spriteType * FrameWidth, 0, FrameWidth, height);
+            destinationRect = new Rectangle((int)(ScreenPosition.X + offset.X), (int)(ScreenPosition.Y + verticalOffset + offset.Y), FrameWidth, height);
 
             if (dir == Player.PlayerDirection.Left)
             {
