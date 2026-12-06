@@ -16,6 +16,8 @@ namespace RunAndGun
     //
     // [/StartupGame:TitleScreen||Contra||ContraVania]
     // [/PlayerStartingPosition:[X]
+    // PlayerStartingLevel - ROM stage number for Contra, default 0 (Jungle); 4 = Snow Field
+
     // WindowedMode
     // StartupStage
     // DoNotSpawnEnemies - when setting is present, do not spawn enemies
@@ -226,7 +228,15 @@ namespace RunAndGun
                         {
                             if (CurrentGame == GameType.Contra)
                             {
-                                initialStage = "Contra1-1Jungle";
+                                int playerStartingLevel = 0;
+                                if (this.LaunchParameters.ContainsKey("PlayerStartingLevel"))
+                                {
+                                    playerStartingLevel = int.Parse(this.LaunchParameters["PlayerStartingLevel"]);
+                                }
+                                if (!RomData.TryGetStageIdForLevel(playerStartingLevel, out initialStage))
+                                {
+                                    throw new System.ArgumentException("PlayerStartingLevel " + playerStartingLevel + " is not supported yet (0 = Jungle, 4 = Snow Field).");
+                                }
                             }
                             else
                             {
@@ -385,6 +395,14 @@ namespace RunAndGun
                             _spriteBatch.DrawString(_font, (_players[0].BoundingBox().Bottom / _currentStage.TileHeight).ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 20), Color.Red);
 
                             _spriteBatch.DrawString(_font, string.Format("IsOnGround: {0}", _players[0].IsOnGround), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 40), Color.Blue);
+
+                            // Tile under the player's feet, in map coordinates (a ROM screen is 8 tiles wide).
+                            Rectangle debugBounds = _players[0].BoundingBox();
+                            int debugCol = ((debugBounds.Left + debugBounds.Right) / 2) / _currentStage.TileWidth;
+                            int debugRow = (debugBounds.Bottom - 1) / _currentStage.TileHeight;
+                            StageTile debugTile = _currentStage.getStageTileByGridPosition(debugCol, debugRow);
+                            _spriteBatch.DrawString(_font, string.Format("Tile {0},{1} S{2}.{3}", debugCol, debugRow, debugCol / 8, debugCol % 8), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 60), Color.Yellow);
+                            _spriteBatch.DrawString(_font, debugTile?.CollisionType.ToString() ?? "off map", new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 80), Color.Yellow);
                         }
 
                         break;

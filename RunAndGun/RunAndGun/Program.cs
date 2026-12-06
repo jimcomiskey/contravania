@@ -10,11 +10,13 @@ namespace RunAndGun
         /// <summary>
         /// The main entry point for the application.
         /// </summary>
+        [STAThread]
         static void Main()
         {
             using (Game game = new Game())
             {
                 LoadSettings(game);
+                RomData.Prepare(game.LaunchParameters);
                 game.Run();                
             }
         }

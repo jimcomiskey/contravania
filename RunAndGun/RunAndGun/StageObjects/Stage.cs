@@ -146,8 +146,13 @@ namespace RunAndGun
 
             if (game.CurrentGame == Game.GameType.Contra)
             {
-                _backgroundTileSource.Add(worldcontent.Load<Texture2D>("StageData/Level1Tileset"));
-                _backgroundTileSource.Add(worldcontent.Load<Texture2D>("StageData/Level1TilesetALT"));
+                // Stage data generated from the player's own ROM takes precedence over the hand-made stage.
+                bool useRomData = RomData.TryGetStageTmxPath(stageid, out string tmxFile);
+                if (!useRomData)
+                {
+                    _backgroundTileSource.Add(worldcontent.Load<Texture2D>("StageData/Level1Tileset"));
+                    _backgroundTileSource.Add(worldcontent.Load<Texture2D>("StageData/Level1TilesetALT"));
+                }
                 _destroyedTileSource = worldcontent.Load<Texture2D>("StageData/boss1paneldestroyed");
                 
                 //explosionTexture = content.Load<Texture2D>("Sprites/Explosion1");
@@ -159,13 +164,22 @@ namespace RunAndGun
                 
                 PlayMusic();
 
-                string tmxFile = appDirectory + "\\LevelMaps\\" + stageid + ".tmx";
+                if (!useRomData)
+                    tmxFile = appDirectory + "\\LevelMaps\\" + stageid + ".tmx";
                 
                 if (File.Exists(tmxFile))
                 {
                     Trace.TraceInformation("Tmx file located: {0}", tmxFile);
                     tmx = new TiledSharp.TmxMap(tmxFile);
-                    _destroyedTileSourceBaseGID = tmx.Tilesets["boss1paneldestroyed"].FirstGid;
+                    // The ROM-derived map has no destroyed-panel tileset (those are boss artwork).
+                    _destroyedTileSourceBaseGID = tmx.Tilesets.Contains("boss1paneldestroyed") ? tmx.Tilesets["boss1paneldestroyed"].FirstGid : 0;
+                    if (useRomData)
+                    {
+                        using (FileStream tilesetStream = File.OpenRead(tmx.Tilesets[0].Image.Source))
+                        {
+                            _backgroundTileSource.Add(Texture2D.FromStream(game.GraphicsDevice, tilesetStream));
+                        }
+                    }
                     Trace.TraceInformation("Tmx file loaded.");
                 }
                 else
@@ -731,6 +745,11 @@ namespace RunAndGun
 
             DrawDestroyedTiles(spriteBatch, cameraPosition);
 
+            if (Game.LaunchParameters.ContainsKey("DebugCollision") && Game.LaunchParameters["DebugCollision"] == "true")
+            {
+                DrawCollisionOverlay(spriteBatch, cameraPosition, cameraTileIndex);
+            }
+
             for (int i = 0; i < ActiveEnemies.Count; i++)
             {
                 if (Game.LaunchParameters.ContainsKey("DebugBounds") && Game.LaunchParameters["DebugBounds"] == "true")
@@ -768,6 +787,39 @@ namespace RunAndGun
             {
                 if (s.VisibleRectangle().Intersects(this.ScreenCoordinates()))
                     s.Draw(spriteBatch);
+            }
+        }
+
+        private Texture2D _debugPixel;
+
+        // Impassable = red, Platform = green, HalfDrop = yellow, Water = blue, Stairs = magenta.
+        private void DrawCollisionOverlay(SpriteBatch spriteBatch, Vector2 cameraPosition, int cameraTileIndex)
+        {
+            if (_debugPixel == null)
+            {
+                _debugPixel = new Texture2D(spriteBatch.GraphicsDevice, 1, 1);
+                _debugPixel.SetData(new[] { Color.White });
+            }
+
+            foreach (StageTile tile in StageTiles)
+            {
+                if (tile.CollisionType == StageTile.TileCollisionType.None || tile.X < cameraTileIndex || tile.X > cameraTileIndex + _screenTileWidth)
+                    continue;
+
+                Color color = tile.CollisionType switch
+                {
+                    StageTile.TileCollisionType.Impassable => Color.Red,
+                    StageTile.TileCollisionType.Platform => Color.LimeGreen,
+                    StageTile.TileCollisionType.PlatformHalfDrop => Color.Yellow,
+                    StageTile.TileCollisionType.PlatformWater => Color.DeepSkyBlue,
+                    _ => Color.Magenta
+                };
+
+                Rectangle area = new Rectangle((int)(tile.X * TileWidth - cameraPosition.X), tile.Y * TileHeight, TileWidth, TileHeight);
+                spriteBatch.Draw(_debugPixel, area, color * 0.45f);
+                // Outline so adjacent tiles can be told apart.
+                spriteBatch.Draw(_debugPixel, new Rectangle(area.X, area.Y, area.Width, 1), color);
+                spriteBatch.Draw(_debugPixel, new Rectangle(area.X, area.Y, 1, area.Height), color);
             }
         }
 
