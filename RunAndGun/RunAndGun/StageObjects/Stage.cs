@@ -397,7 +397,9 @@ namespace RunAndGun
                         s.Initialize(null, this, new Vector2((float)tmxObject.X, (float)tmxObject.Y - fObjectHeight));
                         if (s is StageBridge)
                         {
-                            ((StageBridge)s).InitializeBridge(content, new Point(tmxObject.X, tmxObject.Y), 4);
+                            int sections = tmxObject.Properties.ContainsKey("BridgeSections") ? int.Parse(tmxObject.Properties["BridgeSections"]) : 4;
+                            int blankGid = tmxObject.Properties.ContainsKey("BlankGid") ? int.Parse(tmxObject.Properties["BlankGid"]) : 0;
+                            ((StageBridge)s).InitializeBridge(content, new Point(tmxObject.X, tmxObject.Y), sections, blankGid);
                         }
                         s.Height = tmxObject.Height;
                         s.Width = tmxObject.Width;
@@ -730,7 +732,7 @@ namespace RunAndGun
                 {
                     int x, y;
 
-                    if (t.Status == StageTile.TileStatus.Active || t.DestructionLayer1GID == 0)
+                    if ((t.Status == StageTile.TileStatus.Active || t.DestructionLayer1GID == 0) && t.BackgroundGID > 0)
                     {
                         x = (((int)(t.BackgroundGID) - 1) * TileWidth) % _backgroundTileSource[0].Width;
                         y = ((((int)(t.BackgroundGID) - 1) * TileWidth) / _backgroundTileSource[0].Width) * TileHeight;
@@ -834,7 +836,7 @@ namespace RunAndGun
 
             foreach (StageTile tile in StageTiles)
             {
-                if (tile.Status != StageTile.TileStatus.Destroyed || tile.X < cameraTileIndex || tile.X > cameraTileIndex + _screenTileWidth)
+                if (tile.Status != StageTile.TileStatus.Destroyed || tile.DestructionLayer1GID == 0 || tile.X < cameraTileIndex || tile.X > cameraTileIndex + _screenTileWidth)
                     continue;
 
                 int sourceX = (((int)tile.DestructionLayer1GID - _destroyedTileSourceBaseGID) * TileWidth) % _destroyedTileSource.Width;

@@ -19,11 +19,16 @@ namespace RunAndGun.GameObjects
         // The next bridge piece blows up when the previous explosion sound has finished.
         private double _secondsUntilNextExplosion;
         
-        public void InitializeBridge(ContentManager content, Point coordinates, int BridgeLength)
+        private int _sections;
+        // Tile that replaces a destroyed section (the ROM's blank super-tile).
+        private int _blankGid;
+        
+        public void InitializeBridge(ContentManager content, Point coordinates, int sections, int blankGid)
         {
+            _sections = sections;
+            _blankGid = blankGid;
             StageTile bridgestart = CurrentStage.getStageTileByWorldPosition(coordinates.X, coordinates.Y);
-            //for (int i = 0; i < currentStage.; i++)            
-            for (int i = 0; i < BridgeLength; i++)
+            for (int i = 0; i < sections; i++)
             {
                 bridgepieces.Add(CurrentStage.getStageTileByGridPosition(bridgestart.X + i, bridgestart.Y));
             }
@@ -51,7 +56,7 @@ namespace RunAndGun.GameObjects
                 if (_secondsUntilNextExplosion <= 0)
                 {
                     _explosionPlayCount++;
-                    if (_explosionPlayCount < 4)
+                    if (_explosionPlayCount < _sections)
                     {
                         ExplodeBridgePiece(_explosionPlayCount);
                     }
@@ -77,7 +82,7 @@ namespace RunAndGun.GameObjects
         {
             bridgepieces[iPiece].Status = StageTile.TileStatus.Destroyed;
             bridgepieces[iPiece].MetaGID = 0;
-            bridgepieces[iPiece].BackgroundGID = 0;
+            bridgepieces[iPiece].BackgroundGID = _blankGid;
             bridgepieces[iPiece].CollisionType = StageTile.TileCollisionType.None;
 
             Animation explosion = new Animation();

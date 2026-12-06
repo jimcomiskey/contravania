@@ -22,6 +22,17 @@ public static class TmxEnemies {
         0 => "RapidGun", 1 => "MachineGun", _ => "SpreadGun"
     };
 
+    // The bridge routine loops over 4 sections (exploding_bridge_routine_04 stops at section #$04) and, when a section is gone,
+    // draws entry #$19 of the level's nametable update super-tiles, which follow the #$3B regular super-tiles of level 1.
+    const int BridgeSections = 4;
+    const int Level1UpdateSuperTiles = 0x3B, BlankUpdateSuperTile = 0x19;
+
+    static int BlankSuperTile(StageLayout.Stage stage) {
+        int index = Level1UpdateSuperTiles + BlankUpdateSuperTile;
+        if (!stage.Tiles[index].All(t => t == 0)) throw new InvalidDataException("Level 1's blank super-tile was not found where expected.");
+        return index;
+    }
+
     // Returns the tileset XML to insert before the layers and the object group XML to append after them.
     public static (string Tilesets, string Groups) Build(string outDir, int stageNumber, StageLayout.Stage stage, List<EnemySpawns.Spawn> spawns, int firstGid) {
         var tilesets = new System.Text.StringBuilder();
@@ -50,8 +61,10 @@ public static class TmxEnemies {
                     waiting.AppendLine($"   <properties>{item}{romProps}</properties>");
                     waiting.AppendLine("  </object>");
                 } else if (s.Type == 0x12 && stageNumber == 0) {
-                    // the exploding bridge's spawn point is 48px right of the bridge's left edge
-                    background.AppendLine($"  <object id=\"{id++}\" type=\"Bridge\" x=\"{s.X - 48}\" y=\"{s.Y - 32}\" width=\"128\" height=\"32\"><properties>{romProps}</properties></object>");
+                    // The ROM routine redraws the super-tile containing (x - 12, y - 12) and then moves 32px right for each section.
+                    int bridgeX = (s.X - 12) / 32 * 32, bridgeY = (s.Y - 12) / 32 * 32;
+                    string bridgeProps = $"<property name=\"BridgeSections\" value=\"{BridgeSections}\"/><property name=\"BlankGid\" value=\"{BlankSuperTile(stage) + 1}\"/>";
+                    background.AppendLine($"  <object id=\"{id++}\" type=\"Bridge\" x=\"{bridgeX}\" y=\"{bridgeY}\" width=\"{BridgeSections * 32}\" height=\"32\"><properties>{bridgeProps}{romProps}</properties></object>");
                 } else {
                     unmapped.AppendLine($"  <object id=\"{id++}\" name=\"{romName}\" type=\"{romName}\" x=\"{s.X}\" y=\"{s.Y}\" width=\"0\" height=\"0\"><properties>{romProps}<property name=\"Required\" value=\"{s.Required}\"/></properties></object>");
                 }
