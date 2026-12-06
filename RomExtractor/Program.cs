@@ -3,6 +3,53 @@
 //
 // Usage: RomExtractor <rom.nes> <outDir> [startFrame=180] [frame1 frame2 ...]
 
+if (args.Length > 0 && args[0] == "soundscan") {
+    // soundscan: records every sound ID alone through the game's driver and summarizes it.
+    var ssPrg = new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM;
+    for (int id = 2; id < 0x5A; id++) {
+        var rec = SoundDriver.Record(ssPrg, id);
+        var regs = rec.Writes.Select(w => w.Register).Where(r => r < 0x14).Select(r => r / 4).Distinct().OrderBy(r => r);
+        Console.WriteLine($"{id:X2}: {rec.FrameCount,5} frames loopStart={rec.LoopStartFrame,5} channels={string.Join(",", regs)} writes={rec.Writes.Count}");
+    }
+    return;
+}
+
+if (args.Length > 0 && args[0] == "soundrender") {
+    // soundrender <hexId> <out.wav> [mask=1F]: renders one sound ID to a WAV (intro + one pass of the loop).
+    var srPrg = new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM;
+    var srRec = SoundDriver.Record(srPrg, Convert.ToInt32(args[1], 16));
+    var srPcm = Apu.Render(srPrg, srRec, args.Length > 3 ? Convert.ToInt32(args[3], 16) : 0x1F);
+    WavWriter.Save(args[2], srPcm);
+    Console.WriteLine($"{srRec.FrameCount} frames, loopStart={srRec.LoopStartFrame}, {srPcm.Length / (double)Apu.SampleRate:F1}s, peak={srPcm.Max(s => Math.Abs((int)s))}");
+    return;
+}
+
+if (args.Length > 0 && args[0] == "soundlivecheck") {
+    // soundlivecheck: live driver + APU must produce the same samples as the offline render, for every sound ID.
+    var lcPrg = new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM;
+    int lcBad = 0;
+    for (int id = 2; id < 0x5A; id++) {
+        var rec = SoundDriver.Record(lcPrg, id, 60 * 20);
+        var offline = Apu.Render(lcPrg, rec);
+        var player = new LiveSoundPlayer(lcPrg);
+        player.Play(id);
+        var live = new short[offline.Length];
+        player.Read(live);
+        int diff = 0;
+        for (int i = 0; i < live.Length; i++) if (live[i] != offline[i]) diff++;
+        if (diff > 0) { lcBad++; Console.WriteLine($"{id:X2}: {diff} of {live.Length} samples differ"); }
+    }
+    Console.WriteLine(lcBad == 0 ? "live == offline for all sound IDs" : $"{lcBad} sound IDs differ");
+    return;
+}
+if (args.Length > 0 && args[0] == "soundoracle") {
+    // soundoracle <hexId>: prints the APU register writes the game's driver makes for one sound ID.
+    var soPrg = new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM;
+    var soRec = SoundDriver.Record(soPrg, Convert.ToInt32(args[1], 16));
+    foreach (var w in soRec.Writes) Console.WriteLine($"f{w.Frame,4} ${0x4000 + w.Register:X4} = {w.Value:X2}");
+    Console.WriteLine($"{soRec.FrameCount} frames, loopStart={soRec.LoopStartFrame}, {soRec.Writes.Count} writes");
+    return;
+}
 if (args.Length > 0 && args[0] == "unwritten") {
     // unwritten <stage>: super-tiles used by the stage that reference background tiles the stage's graphics scripts never load.
     var uwPrg = new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM;
