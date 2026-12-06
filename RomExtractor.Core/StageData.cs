@@ -8,6 +8,8 @@
 // Palettes: 15-byte record per stage at $D19E; bytes 7..14 are 8 palette indices
 //           (4 background then 4 sprite). Each index selects 3 colors at $D227 + index * 3;
 //           color 0 of every palette is the universal $0F.
+namespace RomExtractor.Core;
+
 public class StageData {
     public const int StageCount = 9;
     public static readonly string[] Names = {

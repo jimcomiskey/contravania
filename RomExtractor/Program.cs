@@ -3,6 +3,77 @@
 //
 // Usage: RomExtractor <rom.nes> <outDir> [startFrame=180] [frame1 frame2 ...]
 
+if (args.Length > 0 && args[0] == "unwritten") {
+    // unwritten <stage>: super-tiles used by the stage that reference background tiles the stage's graphics scripts never load.
+    var uwPrg = new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM;
+    int uwStage = int.Parse(args[1]);
+    var uwLayout = new StageLayout(uwPrg).Load(uwStage);
+    var (_, uwWritten) = new StageData(uwPrg).BuildChr(uwStage, new GraphicsScripts(uwPrg));
+    var uwUsed = new Dictionary<int, List<int>>();
+    for (int sc = 0; sc < uwLayout.ScreenCount; sc++)
+        foreach (byte b in uwLayout.Screens[sc]) {
+            int st = b & 0x7F;
+            if (!uwUsed.ContainsKey(st)) uwUsed[st] = new List<int>();
+            if (!uwUsed[st].Contains(sc)) uwUsed[st].Add(sc);
+        }
+    foreach (var (st, screens) in uwUsed.OrderBy(kv => kv.Key)) {
+        var missing = uwLayout.Tiles[st].Distinct().Where(t => !uwWritten[0x1000 + t * 16]).ToList();
+        if (missing.Count > 0)
+            Console.WriteLine($"super-tile {st:X2} (screens {string.Join(",", screens)}) unloaded tiles: {string.Join(" ", missing.Select(t => t.ToString("X2")))}");
+    }
+    return;
+}
+
+if (args.Length > 0 && args[0] == "collisionlossy") {
+    // collisionlossy <stage>: lists the blocks where the 16x16 -> 32x32 reduction drops information.
+    var clStage = new StageLayout(new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM).Load(int.Parse(args[1]));
+    int clBlocks = 0, clLossy = 0;
+    for (int sc = 0; sc < clStage.ScreenCount; sc++) {
+        var cells = StageLayout.BuildCollision(clStage, sc);
+        for (int r = 0; r < clStage.Rows; r++)
+            for (int c = 0; c < 8; c++) {
+                StageLayout.BlockCollisionId(cells, r, c, out bool lossy);
+                clBlocks++;
+                if (!lossy) continue;
+                clLossy++;
+                Console.WriteLine($"screen {sc} block col {c} row {r} (map x {sc * 8 + c}, y {r}): top {cells[r * 2, c * 2]}{cells[r * 2, c * 2 + 1]} bottom {cells[r * 2 + 1, c * 2]}{cells[r * 2 + 1, c * 2 + 1]}");
+            }
+    }
+    Console.WriteLine($"{clLossy} lossy of {clBlocks} blocks");
+    return;
+}
+
+if (args.Length > 0 && args[0] == "supertile") {
+    // supertile <stage> <hex index...>: prints the 4x4 tile ids of each super-tile and the code the game derives for them.
+    var stLayout = new StageLayout(new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM);
+    var stStage = stLayout.Load(int.Parse(args[1]));
+    foreach (var arg in args.Skip(2)) {
+        int index = Convert.ToInt32(arg, 16);
+        Console.WriteLine($"super-tile {index:X2} attribute {stStage.Attribute[index]:X2}");
+        for (int ty = 0; ty < 4; ty++)
+            Console.WriteLine("  " + string.Join(" ", Enumerable.Range(0, 4).Select(tx => stStage.Tiles[index][ty * 4 + tx].ToString("X2"))));
+    }
+    return;
+}
+
+if (args.Length > 0 && args[0] == "collisiondump") {
+    // collisiondump <stage> <firstScreen> [lastScreen]: prints the game's 16x16 collision codes (row = 16px) next to the 32x32 super-tile indices.
+    var cdLayout = new StageLayout(new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM);
+    var cdStage = cdLayout.Load(int.Parse(args[1]));
+    int cdFirst = int.Parse(args[2]), cdLast = args.Length > 3 ? int.Parse(args[3]) : cdFirst;
+    Console.WriteLine($"collision thresholds: <{cdStage.CollisionLow:X2}=1, <{cdStage.CollisionMid:X2}=0, <{cdStage.CollisionHigh:X2}=2, else 3");
+    for (int sc = cdFirst; sc <= cdLast; sc++) {
+        var cells = StageLayout.BuildCollision(cdStage, sc);
+        Console.WriteLine($"screen {sc} (x {sc * 256}..{sc * 256 + 255}); left = codes per 16x16 cell, right = super-tile per 32x32 block");
+        for (int r = 0; r < cells.GetLength(0); r++) {
+            var codes = string.Concat(Enumerable.Range(0, 16).Select(c => (c % 2 == 0 && c > 0 ? " " : "") + cells[r, c]));
+            var tiles = r % 2 == 0 ? string.Join(" ", Enumerable.Range(0, 8).Select(c => (cdStage.Screens[sc][r / 2 * 8 + c] & 0x7F).ToString("X2"))) : "";
+            Console.WriteLine($"  y{r * 16,3} {codes}   {tiles}");
+        }
+    }
+    return;
+}
+
 if (args.Length > 0 && args[0] == "verify-collision") {
     CollisionVerifier.Run(@"C:\games\nes\Contra (USA).nes", int.Parse(args[1]), 600);
     return;
@@ -14,12 +85,12 @@ if (args.Length > 0 && args[0] == "enemies") {
 }
 
 if (args.Length > 0 && args[0] == "spawnmap") {
-    EnemySpawns.RenderOverlay(@"C:\games\nes\Contra (USA).nes", "out\\maps");
+    EnemySpawnReport.RenderOverlay(@"C:\games\nes\Contra (USA).nes", "out\\maps");
     return;
 }
 
 if (args.Length > 0 && args[0] == "spawns") {
-    EnemySpawns.Dump(@"C:\games\nes\Contra (USA).nes", int.Parse(args[1]));
+    EnemySpawnReport.Dump(@"C:\games\nes\Contra (USA).nes", int.Parse(args[1]));
     return;
 }
 
@@ -44,7 +115,8 @@ if (args.Length > 0 && args[0] == "compare") {
 }
 
 if (args.Length > 0 && args[0] == "tmx") {
-    TmxExporter.Run(@"C:\games\nes\Contra (USA).nes", "out\\tmx", args.Length > 1 ? int.Parse(args[1]) : 0);
+    var tmxPath = TmxExporter.Run(new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM, "out\\tmx", args.Length > 1 ? int.Parse(args[1]) : 0);
+    Console.WriteLine($"wrote {tmxPath}");
     return;
 }
 

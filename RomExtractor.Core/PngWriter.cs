@@ -1,5 +1,7 @@
 using System.IO.Compression;
 
+namespace RomExtractor.Core;
+
 // Minimal RGBA PNG encoder so the tool needs no image library.
 public static class PngWriter {
     public static void Save(string path, Color[] pixels, int width, int height, int scale = 1) {

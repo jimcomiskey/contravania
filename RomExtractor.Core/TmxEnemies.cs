@@ -1,6 +1,8 @@
 // Builds the Tiled object groups (and the single-tile placeholder tilesets they reference) from the ROM's spawn data.
 // Only enemy types that Contravania has an actor for go into WaitingEnemies; everything else is exported
 // in UnmappedEnemies so no ROM data is lost.
+namespace RomExtractor.Core;
+
 public static class TmxEnemies {
     // ROM enemy type -> engine actor class, plus the sprite box used to place it (x is the sprite center, y its bottom).
     record Actor(string Name, int Width, int Height);
@@ -14,8 +16,10 @@ public static class TmxEnemies {
         [7] = new("Cannon", 32, 32),
     };
 
+    // Contravania only has artwork for three weapon pickups, so the other ROM weapons map to the closest one.
+    // The real ROM weapon is kept in the RomWeapon property.
     static string ItemType(int attribute) => (attribute & 7) switch {
-        0 => "RapidGun", 1 => "MachineGun", 2 => "FlameGun", 3 => "SpreadGun", 4 => "LaserGun", 5 => "Barrier", _ => "Falcon"
+        0 => "RapidGun", 1 => "MachineGun", _ => "SpreadGun"
     };
 
     // Returns the tileset XML to insert before the layers and the object group XML to append after them.
@@ -41,7 +45,7 @@ public static class TmxEnemies {
                 string romName = EnemySpawns.TypeName(stageNumber, s.Type);
                 string romProps = $"<property name=\"RomType\" value=\"{s.Type:X2}\"/><property name=\"RomName\" value=\"{romName}\"/><property name=\"RomAttribute\" value=\"{s.Attribute}\"/>";
                 if (Actors.TryGetValue(s.Type, out var actor)) {
-                    string item = s.Type is 2 or 3 ? $"<property name=\"ItemType\" value=\"{ItemType(s.Attribute)}\"/>" : "";
+                    string item = s.Type is 2 or 3 ? $"<property name=\"ItemType\" value=\"{ItemType(s.Attribute)}\"/><property name=\"RomWeapon\" value=\"{EnemySpawns.WeaponNames[s.Attribute & 7]}\"/>" : "";
                     waiting.AppendLine($"  <object id=\"{id++}\" type=\"{actor.Name}\" gid=\"{gids[actor.Name]}\" x=\"{s.X - actor.Width / 2}\" y=\"{s.Y}\" width=\"{actor.Width}\" height=\"{actor.Height}\">");
                     waiting.AppendLine($"   <properties>{item}{romProps}</properties>");
                     waiting.AppendLine("  </object>");

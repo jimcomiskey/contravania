@@ -7,6 +7,8 @@
 //   header: PPU address (little endian)
 //   commands: $FF = end of script, $7F = end of block (new header follows),
 //             $80|n = n literal bytes follow, n (1..$7E) = repeat the next byte n times
+namespace RomExtractor.Core;
+
 public class GraphicsScripts {
     public const int EntryCount = 27;
     const int TableAddress = 0xC950;

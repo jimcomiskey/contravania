@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Contravania", "RunAndGun\Ru
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RomExtractor", "RomExtractor\RomExtractor.csproj", "{5D72F14A-78F4-45C5-AF6E-1C3BA13A96A7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RomExtractor.Core", "RomExtractor.Core\RomExtractor.Core.csproj", "{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,18 @@ Global
 		{5D72F14A-78F4-45C5-AF6E-1C3BA13A96A7}.Release|Mixed Platforms.Build.0 = Release|Any CPU
 		{5D72F14A-78F4-45C5-AF6E-1C3BA13A96A7}.Release|x86.ActiveCfg = Release|Any CPU
 		{5D72F14A-78F4-45C5-AF6E-1C3BA13A96A7}.Release|x86.Build.0 = Release|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Debug|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Debug|Mixed Platforms.Build.0 = Debug|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Debug|x86.Build.0 = Debug|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Release|Mixed Platforms.ActiveCfg = Release|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Release|Mixed Platforms.Build.0 = Release|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Release|x86.ActiveCfg = Release|Any CPU
+		{C77AFEE4-9A11-44EC-BBCF-840AE4C3D28F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

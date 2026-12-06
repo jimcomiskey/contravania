@@ -1,3 +1,5 @@
+namespace RomExtractor.Core;
+
 public readonly struct Color {
     public readonly byte R, G, B, A;
 

@@ -8,6 +8,8 @@
 // compressed as: <$80 = literal super-tile index, $80-$EF = repeat next byte (b & $7F) times,
 // $F0-$FF = copy 8 bytes from row (b & $0F) of the same screen.
 // A super-tile is 16 tile numbers (4x4, row-major) plus one attribute byte covering the whole 32x32 px.
+namespace RomExtractor.Core;
+
 public class StageLayout {
     const int HeaderTable = 0xB319;
     const int ScreenBank = 2;
@@ -26,7 +28,10 @@ public class StageLayout {
         public int Number;
         public bool Vertical;
         public bool Indoor;
+        // Screens in the pointer table. For horizontal outdoor stages this runs past LevelStopScreen into the boss area.
         public int ScreenCount;
+        // Header byte $58: the screen at which scrolling stops.
+        public int LevelStopScreen;
         public int ScreenTable, TileDefs, Attributes;
         public byte CollisionLow, CollisionMid, CollisionHigh; // header bytes copied to $49-$4B
         public int Columns => 8;
@@ -51,6 +56,11 @@ public class StageLayout {
             CollisionMid = Read(ScreenBank, header + 10),
             CollisionHigh = Read(ScreenBank, header + 11),
         };
+        s.LevelStopScreen = s.ScreenCount;
+        // The camera stops short of the end of the map: the boss area adds two more screens (Jungle: 11 -> 13, ending
+        // exactly at the fortress wall). The pointer table has one more entry after that, which is not part of the stage.
+        if (!s.Vertical && !s.Indoor)
+            s.ScreenCount = s.LevelStopScreen + 2;
 
         s.Screens = new byte[s.ScreenCount][];
         for (int i = 0; i < s.ScreenCount; i++) {
@@ -129,6 +139,29 @@ public class StageLayout {
         return cells;
     }
 
+    // The engine's collision grid is 32x32, the game's is 16x16, so each 32x32 block is reduced by looking at its
+    // top and bottom 16px rows separately. Returns the CollisionTiles id used by the TMX export, or -1 for no collision.
+    //   solid strip in the top row  -> 0 Platform (the surface is the top of the block, even over water below it)
+    //   water in the top row        -> 2 Water
+    //   solid strip in bottom row   -> 3 PlatformHalfdrop (the surface is 16px down the block)
+    //   code 3 in the top row       -> 4 Impassable
+    // lossy is set when something is dropped: the two halves of a row differ, or a bottom row holds water/code 3 under an empty top row.
+    public static int BlockCollisionId(byte[,] cells, int row, int col, out bool lossy) {
+        int top = RowCode(cells, row * 2, col, out bool topMixed), bottom = RowCode(cells, row * 2 + 1, col, out bool bottomMixed);
+        lossy = topMixed || bottomMixed || (top == 0 && (bottom == 2 || bottom == 3));
+        if (top == 1) return 0;
+        if (top == 2) return 2;
+        if (top == 3) return 4;
+        return bottom == 1 ? 3 : -1;
+    }
+
+    static int RowCode(byte[,] cells, int cellRow, int col, out bool mixed) {
+        int a = cells[cellRow, col * 2], b = cells[cellRow, col * 2 + 1];
+        mixed = a != b;
+        if (a == 2 || b == 2) return 2;
+        return a != 0 ? a : b;
+    }
+
     static byte Classify(Stage stage, byte tile) {
         if (tile == 0) return 0;
         if (tile < stage.CollisionLow) return 1;
@@ -185,7 +218,7 @@ public class StageLayout {
         for (int row = 0; row < 8; row++) {
             for (int col = 0; col < 8; col++) {
                 int idx = ((chr[addr + row] >> (7 - col)) & 1) | (((chr[addr + row + 8] >> (7 - col)) & 1) << 1);
-                pixels[(y0 + row) * width + x0 + col] = PPU.NesColor(palette[idx]);
+                pixels[(y0 + row) * width + x0 + col] = NesColors.Get(palette[idx]);
             }
         }
     }

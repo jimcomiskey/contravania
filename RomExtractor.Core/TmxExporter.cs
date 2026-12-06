@@ -1,5 +1,7 @@
 // Exports a stage as a Tiled map: one tile layer whose tile ids are the ROM's super-tile indices (+1),
 // plus a generated tileset image with all 128 super-tiles. Everything is derived from the ROM at export time.
+namespace RomExtractor.Core;
+
 public static class TmxExporter {
     const int TilesetColumns = 16;
 
@@ -22,11 +24,11 @@ public static class TmxExporter {
         sb.AppendLine(" </layer>");
     }
 
-    public static void Run(string romPath, string outDir, int stageNumber) {
-        var cartridge = new Cartridge(romPath);
-        var scripts = new GraphicsScripts(cartridge.prgROM);
-        var stageData = new StageData(cartridge.prgROM);
-        var layout = new StageLayout(cartridge.prgROM);
+    // Returns the path of the written TMX.
+    public static string Run(byte[] prgRom, string outDir, int stageNumber) {
+        var scripts = new GraphicsScripts(prgRom);
+        var stageData = new StageData(prgRom);
+        var layout = new StageLayout(prgRom);
         Directory.CreateDirectory(outDir);
 
         var stage = layout.Load(stageNumber);
@@ -38,7 +40,7 @@ public static class TmxExporter {
         var tileset = StageLayout.RenderTileset(stage, chr, palettes, 1, TilesetColumns, out int tw, out int th);
         PngWriter.Save(Path.Combine(outDir, tilesetFile), tileset, tw, th, 1);
 
-        var spawns = new EnemySpawns(cartridge.prgROM);
+        var spawns = new EnemySpawns(prgRom);
         var grid = StageLayout.BuildGrid(stage, out int cols, out int rows);
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
@@ -75,14 +77,8 @@ public static class TmxExporter {
                 var cells = StageLayout.BuildCollision(stage, sc);
                 for (int r = 0; r < rows; r++) {
                     for (int c = 0; c < 8; c++) {
-                        int best = 0;
-                        for (int dy = 0; dy < 2; dy++)
-                            for (int dx = 0; dx < 2; dx++) {
-                                int code = cells[r * 2 + dy, c * 2 + dx];
-                                if (code == 2) best = 2;
-                                else if (code != 0 && best == 0) best = code;
-                            }
-                        meta[r * cols + sc * 8 + c] = best switch { 1 => collisionFirstGid, 2 => collisionFirstGid + 2, 3 => collisionFirstGid + 4, _ => 0 };
+                        int id = StageLayout.BlockCollisionId(cells, r, c, out _);
+                        meta[r * cols + sc * 8 + c] = id < 0 ? 0 : collisionFirstGid + id;
                     }
                 }
             }
@@ -98,6 +94,6 @@ public static class TmxExporter {
 
         string path = Path.Combine(outDir, $"{name}.tmx");
         File.WriteAllText(path, sb.ToString());
-        Console.WriteLine($"wrote {path} ({cols}x{rows} cells) and {tilesetFile}");
+        return path;
     }
 }
