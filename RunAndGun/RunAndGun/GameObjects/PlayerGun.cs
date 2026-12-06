@@ -17,8 +17,8 @@ namespace RunAndGun.GameObjects
         private double _recoilTimeRemaining;
 
         Texture2D _projectileTexture;
-        private SoundEffect _soundProjectileHit;
-        private SoundEffect _soundGunshot;
+        private int _soundProjectileHit;
+        private int _soundGunshot;
         private ContentManager _contentManager;
 
         public bool Automatic {get; set; }
@@ -34,33 +34,27 @@ namespace RunAndGun.GameObjects
             _contentManager = content;
             GunType = gunType;
             string projectileTextureName = string.Empty;
-            string projectileHitSoundName = string.Empty;
-            string gunshotSoundName = string.Empty;
             Automatic = false;
 
             switch (GunType)
             {
                 case GunType.Standard:
                     projectileTextureName = "Sprites/Projectiles/basicbulletanimated";
-                    projectileHitSoundName = "Sounds/projectilehit";
-                    gunshotSoundName = "Sounds/gunshot3";
+                    _soundGunshot = GameSounds.StandardGunshot;
                     break;
                 case GunType.Spread:
                     projectileTextureName = "Sprites/Projectiles/redbullet_medium";
-                    projectileHitSoundName = "Sounds/projectilehit";
-                    gunshotSoundName = "Sounds/spreadgunshot";
+                    _soundGunshot = GameSounds.SpreadGunshot;
                     break;
                 case GunType.MachineGun:
                     projectileTextureName = "Sprites/Projectiles/redbullet_medium_animated";
-                    projectileHitSoundName = "Sounds/projectilehit";
-                    gunshotSoundName = "Sounds/machinegunshot1";
+                    _soundGunshot = GameSounds.MachineGunshot;
                     Automatic = true;
                     break;
             }
 
             _projectileTexture = content.Load<Texture2D>(projectileTextureName);
-            _soundProjectileHit = content.Load<SoundEffect>(projectileHitSoundName);
-            _soundGunshot = content.Load<SoundEffect>(gunshotSoundName);
+            _soundProjectileHit = GameSounds.ProjectileHit;
         }
         public double RecoilTimeRemaining
         {
@@ -82,7 +76,7 @@ namespace RunAndGun.GameObjects
             if (Rapid)
                 _recoilTimeRemaining /= 2;
 
-            _soundGunshot.Play();
+            RomAudio.PlayEffect(_soundGunshot);
 
             var projectiles = new List<Projectile>();
             Projectile projectile;

@@ -54,7 +54,7 @@ namespace RunAndGun.Actors
         public bool IsDying;
         public bool IsOnGround; // set to false at beginning of ApplyPhysics and set to true when a collision is detected. therefore, gravity is applied at all times, even when player is on the ground.
         public Animation ExplosionAnimation = new Animation();
-        public SoundEffect ExplosionSound;        
+        public int ExplosionSound = GameSounds.None;        
 
         public List<StageTile> getCurrentPlatformTiles()
         {

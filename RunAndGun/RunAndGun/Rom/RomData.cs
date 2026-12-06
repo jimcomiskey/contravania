@@ -15,7 +15,6 @@ namespace RunAndGun
     ///   RomPath            Path to the ROM. When empty, the path remembered from the last run is used, else the player is asked.
     ///   ReloadRomOnLaunch  Regenerate the data from the ROM on every launch instead of only when it is missing or outdated.
     ///   RomDataPath        Where the generated data goes. Defaults to %LocalAppData%\Contravania\RomData.
-    ///   DoNotUseRomData    Ignore the ROM completely and use the hand-made stages.
     /// Supported ROM stages (see PlayerStartingLevel in Game.cs): 0 Jungle, 4 Snow Field.
     /// </summary>
     static class RomData
@@ -91,9 +90,6 @@ namespace RunAndGun
         {
             _manifest = null;
             _soundPrg = null;
-            if (settings.ContainsKey("DoNotUseRomData"))
-                return;
-
             _directory = settings.TryGetValue("RomDataPath", out string configuredDirectory) && !string.IsNullOrWhiteSpace(configuredDirectory)
                 ? configuredDirectory
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Contravania", "RomData");

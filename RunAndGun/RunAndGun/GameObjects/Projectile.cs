@@ -20,7 +20,7 @@ namespace RunAndGun.GameObjects
         {
             return _image;            
         }
-        private SoundEffect _soundProjectileHit;
+        private int _soundProjectileHit;
         private Stage _currentStage;
 
         // Position of the Projectile relative to the upper left side of the screen
@@ -75,7 +75,7 @@ namespace RunAndGun.GameObjects
 
         //    Damage = 2;
         //}
-        public void Initialize(Animation animation, SoundEffect hitsound, Vector2 position, int angle, Stage stage, float p_projectileSpeed)
+        public void Initialize(Animation animation, int hitsound, Vector2 position, int angle, Stage stage, float p_projectileSpeed)
         {
 
             double radians = (Math.PI / 180) * angle;
@@ -95,7 +95,7 @@ namespace RunAndGun.GameObjects
         }
         public void PlayHitSound()
         {
-            _soundProjectileHit.Play();
+            RomAudio.PlayEffect(_soundProjectileHit);
         }
         //public void Initialize(Texture2D texture, Vector2 position, Player player, Stage stage)
         //{

@@ -13,11 +13,11 @@ namespace RunAndGun.GameObjects
     class StageBridge : StageObject
     {
         private List<StageTile> bridgepieces = new List<StageTile>();
-        private SoundEffect _explosionSound;
-        private SoundEffectInstance _explosionSoundInstance;
         private Texture2D _explosionAnimationStrip;
         public bool Exploding;
         private int _explosionPlayCount = 0;
+        // The next bridge piece blows up when the previous explosion sound has finished.
+        private double _secondsUntilNextExplosion;
         
         public void InitializeBridge(ContentManager content, Point coordinates, int BridgeLength)
         {
@@ -28,7 +28,7 @@ namespace RunAndGun.GameObjects
                 bridgepieces.Add(CurrentStage.getStageTileByGridPosition(bridgestart.X + i, bridgestart.Y));
             }
 
-            _explosionSound = content.Load<SoundEffect>("Sounds/Explosion2");
+            
             _explosionAnimationStrip = content.Load<Texture2D>("Sprites/Explosion2");
 
         }
@@ -47,7 +47,8 @@ namespace RunAndGun.GameObjects
 
             if (Exploding)
             {
-                if (_explosionSoundInstance.State == SoundState.Stopped)
+                _secondsUntilNextExplosion -= gameTime.ElapsedGameTime.TotalSeconds;
+                if (_secondsUntilNextExplosion <= 0)
                 {
                     _explosionPlayCount++;
                     if (_explosionPlayCount < 4)
@@ -82,11 +83,9 @@ namespace RunAndGun.GameObjects
             Animation explosion = new Animation();
             Vector2 explosionLocation = new Vector2(this.WorldPosition.X + (iPiece * CurrentStage.TileWidth), this.WorldPosition.Y );
             explosion.Initialize(_explosionAnimationStrip, explosionLocation, 32, 32, 5, 150, Color.White, 1f, false, false, CurrentStage);
-            CurrentStage.AddExplosion(explosionLocation, explosion, _explosionSound);
+            CurrentStage.AddExplosion(explosionLocation, explosion, GameSounds.Explosion2);
 
-            _explosionSoundInstance = _explosionSound.CreateInstance();
-            _explosionSoundInstance.Play();
-            
+            _secondsUntilNextExplosion = Math.Max(RomAudio.EffectSeconds(GameSounds.Explosion2), 0.5);
         }
     }
 }

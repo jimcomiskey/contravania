@@ -29,7 +29,7 @@ namespace RunAndGun.Actors
             _imageTexture = content.Load<Texture2D>("Sprites/Enemies/Capsule");
 
             ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), this.WorldPosition, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
-            ExplosionSound = content.Load<SoundEffect>("Sounds/Explosion1");
+            ExplosionSound = GameSounds.Explosion1;
 
             _startingVerticalPosition = position.Y;
 
@@ -48,7 +48,7 @@ namespace RunAndGun.Actors
         
         // Position of the Projectile relative to the upper left side of the screen
         
-        public void Initialize(ContentManager content, Texture2D texture, SoundEffect hitsound, Vector2 position, Stage stage)
+        public void Initialize(ContentManager content, Texture2D texture, int hitsound, Vector2 position, Stage stage)
         {
             _imageTexture = texture;
             //soundDestroyed = hitsound;
@@ -68,7 +68,7 @@ namespace RunAndGun.Actors
         }
         public override void Die(CVGameTime gameTime)
         {
-            ExplosionSound.Play();
+            RomAudio.PlayEffect(ExplosionSound);
             var item = new PlayerItem(_contentManager, WorldPosition, CurrentStage, _itemType);
             CurrentStage.ActiveEnemies.Add(item);
             

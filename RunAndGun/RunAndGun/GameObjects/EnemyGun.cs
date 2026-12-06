@@ -27,7 +27,7 @@ namespace RunAndGun.GameObjects
 
             var projectileAnimation = new Animation();
             projectileAnimation.Initialize(_projectileTexture, position, 1, 0, Color.White, 1f, true, currentStage);
-            projectile.Initialize(projectileAnimation, null, position, angle, currentStage, projectileSpeed);
+            projectile.Initialize(projectileAnimation, GameSounds.None, position, angle, currentStage, projectileSpeed);
             currentStage.EnemyProjectiles.Add(projectile);
         }
     }

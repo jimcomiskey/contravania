@@ -82,7 +82,7 @@ namespace RunAndGun.Actors
             _animatingforward = true;
 
             ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), position, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
-            ExplosionSound = content.Load<SoundEffect>("Sounds/Explosion1");
+            ExplosionSound = GameSounds.Explosion1;
 
             projectileTexture = content.Load<Texture2D>("Sprites/Projectiles/basicbullet");
 

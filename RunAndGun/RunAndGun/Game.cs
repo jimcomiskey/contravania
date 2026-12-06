@@ -47,8 +47,6 @@ namespace RunAndGun
         //Player player1;
         private List<Player> _players;
         private Stage _currentStage;
-        private SoundEffect _soundGamePause;
-
         // The font used to display UI elements
         private SpriteFont _font;
         //private Texture2D titleScreen;
@@ -141,7 +139,6 @@ namespace RunAndGun
                 0,
                 RenderTargetUsage.DiscardContents);
 
-            _soundGamePause = Content.Load<SoundEffect>("Sounds/gamepause");
             _font = Content.Load<SpriteFont>("spriteFont1");
 
             if (!LaunchParameters.ContainsKey("DoNotUseRomAudio"))
@@ -323,7 +320,6 @@ namespace RunAndGun
             gamePaused = !gamePaused;
             if (gamePaused)
             {
-                _soundGamePause.Play();
                 _currentStage.PauseMusic();
             }
             else

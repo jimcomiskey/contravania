@@ -83,7 +83,6 @@ namespace RunAndGun
         public List<StageObject> gameObjects = new List<StageObject>();
 
         private List<Animation> _explosions;
-        private List<SoundEffectInstance> _explosionsounds;
 
         public bool ProgresstoNextLevel;
         public bool StageIsComplete;
@@ -92,12 +91,9 @@ namespace RunAndGun
         
         // The music played during gameplay
         private Song _gameplayMusic;
-        private Song _fanfare;
         // When the stage's music comes from the player's ROM, the sound driver plays it instead of the Song content above.
         private bool _useRomMusic;
         private int _romMusicId;
-        private const int FanfareSoundId = 0x4E; // the stage-complete jingle in the ROM's sound table
-        private SoundEffect _redalertSound;
         private Enemy _completionBoss;
 
         // The rate at which the enemies appear
@@ -114,7 +110,7 @@ namespace RunAndGun
             set 
             { 
                 _autoScroll = value;
-                _redalertSound.Play();
+                RomAudio.PlayEffect(GameSounds.RedAlert);
             } 
         }
 
@@ -127,7 +123,6 @@ namespace RunAndGun
             ActiveEnemies = new List<Enemy>();
             EnemyProjectiles = new List<Projectile>();
             _explosions = new List<Animation>();
-            _explosionsounds = new List<SoundEffectInstance>();
 
             fanfarePlaying = false;
             StageIsComplete = false;
@@ -150,40 +145,27 @@ namespace RunAndGun
 
             if (game.CurrentGame == Game.GameType.Contra)
             {
-                // Stage data generated from the player's own ROM takes precedence over the hand-made stage.
-                bool useRomData = RomData.TryGetStageTmxPath(stageid, out string tmxFile);
-                if (!useRomData)
-                {
-                    _backgroundTileSource.Add(worldcontent.Load<Texture2D>("StageData/Level1Tileset"));
-                    _backgroundTileSource.Add(worldcontent.Load<Texture2D>("StageData/Level1TilesetALT"));
-                }
+                // Contra stages are generated from the player's own ROM.
+                if (!RomData.TryGetStageTmxPath(stageid, out string tmxFile))
+                    throw new InvalidOperationException("Contra stage '" + stageid + "' needs data generated from your Contra (USA) ROM. Restart the game and select the ROM when asked.");
                 _destroyedTileSource = worldcontent.Load<Texture2D>("StageData/boss1paneldestroyed");
                 
                 //explosionTexture = content.Load<Texture2D>("Sprites/Explosion1");
                 //explosionSound = content.Load<SoundEffect>("Sounds/Explosion1");
-                _redalertSound = game.Content.Load<SoundEffect>("Sounds/redalert");
 
-                _gameplayMusic = worldcontent.Load<Song>("Music/Contra - Jungle Theme");
-                _fanfare = worldcontent.Load<Song>("Music/fanfare");
-                _useRomMusic = useRomData && RomAudio.Available && RomData.TryGetStageMusicId(stageid, out _romMusicId);
+                _useRomMusic = RomAudio.Available && RomData.TryGetStageMusicId(stageid, out _romMusicId);
                 
                 PlayMusic();
 
-                if (!useRomData)
-                    tmxFile = appDirectory + "\\LevelMaps\\" + stageid + ".tmx";
-                
                 if (File.Exists(tmxFile))
                 {
                     Trace.TraceInformation("Tmx file located: {0}", tmxFile);
                     tmx = new TiledSharp.TmxMap(tmxFile);
                     // The ROM-derived map has no destroyed-panel tileset (those are boss artwork).
                     _destroyedTileSourceBaseGID = tmx.Tilesets.Contains("boss1paneldestroyed") ? tmx.Tilesets["boss1paneldestroyed"].FirstGid : 0;
-                    if (useRomData)
+                    using (FileStream tilesetStream = File.OpenRead(tmx.Tilesets[0].Image.Source))
                     {
-                        using (FileStream tilesetStream = File.OpenRead(tmx.Tilesets[0].Image.Source))
-                        {
-                            _backgroundTileSource.Add(Texture2D.FromStream(game.GraphicsDevice, tilesetStream));
-                        }
+                        _backgroundTileSource.Add(Texture2D.FromStream(game.GraphicsDevice, tilesetStream));
                     }
                     Trace.TraceInformation("Tmx file loaded.");
                 }
@@ -454,7 +436,7 @@ namespace RunAndGun
                         RomAudio.PlayMusic(_romMusicId);
                 }
             }
-            else if (!Game.LaunchParameters.ContainsKey("DoNotPlayMusic"))
+            else if (_gameplayMusic != null && !Game.LaunchParameters.ContainsKey("DoNotPlayMusic"))
             {
                 // Due to the way the MediaPlayer plays music,
                 // we have to catch the exception. Music will play when the game is not tethered
@@ -475,9 +457,14 @@ namespace RunAndGun
         public void PauseMusic()
         {
             if (_useRomMusic)
-                RomAudio.Pause();
+            {
+                RomAudio.Pause(GameSounds.Pause);
+            }
             else
+            {
                 MediaPlayer.Pause();
+                RomAudio.PlayEffect(GameSounds.Pause);
+            }
         }
 
         public StageTile getStageTileByWorldPosition(int x, int y)
@@ -878,7 +865,7 @@ namespace RunAndGun
                 
                 UpdateEnemies(gameTime);
 
-                if (_explosions.Count == 0 && ActiveEnemies.Where(e => !e.IsDead).Count() == 0 && _explosionsounds.Count == 0)
+                if (_explosions.Count == 0 && ActiveEnemies.Where(e => !e.IsDead).Count() == 0)
                 {
                     if (momentOfSilence > 0.0f)
                     {
@@ -893,14 +880,7 @@ namespace RunAndGun
                             player.BeginBossExit(_completionBoss.WorldPosition, CameraPosition.X + Game.iScreenModelWidth);
                         }
                         if (_useRomMusic)
-                        {
-                            RomAudio.PlayMusic(FanfareSoundId);
-                        }
-                        else
-                        {
-                            MediaPlayer.Play(_fanfare);
-                            MediaPlayer.IsRepeating = false;
-                        }
+                            RomAudio.PlayMusic(GameSounds.Fanfare);
                     }
                     else if (_useRomMusic ? !RomAudio.IsPlaying : MediaPlayer.State == MediaState.Stopped)
                     {
@@ -1060,12 +1040,12 @@ namespace RunAndGun
                     break;
             }            
         }
-        public void AddExplosion(Vector2 position, Animation explosion, SoundEffect explosionSound, int delayStart)
+        public void AddExplosion(Vector2 position, Animation explosion, int explosionSound, int delayStart)
         {
             explosion.DelayStart = delayStart;
             AddExplosion(position, explosion, explosionSound);
         }
-        public void AddExplosion(Vector2 position, Animation explosion, SoundEffect explosionSound)
+        public void AddExplosion(Vector2 position, Animation explosion, int explosionSound)
         {
             //explosion.Initialize(explosionTexture, position, 36, 36, 3, 150, Color.White, 1f, false, false, this);
             if (explosion != null)
@@ -1074,12 +1054,7 @@ namespace RunAndGun
                 _explosions.Add(explosion);
             }
 
-            if (explosionSound != null)
-            {
-                SoundEffectInstance e = explosionSound.CreateInstance();
-                e.Play();
-                _explosionsounds.Add(e);
-            }
+            RomAudio.PlayEffect(explosionSound);
         }
         public void SpawnEnemies(CVGameTime gameTime)
         {
@@ -1171,12 +1146,6 @@ namespace RunAndGun
                 {
                     _explosions.RemoveAt(i);
                 }
-            }
-
-            for (int i = _explosionsounds.Count - 1; i >= 0; i--)
-            {
-                if (_explosionsounds[i].State == SoundState.Stopped)
-                    _explosionsounds.RemoveAt(i);
             }
         }
         private void UpdateStageObjects(CVGameTime gameTime, List<StageObject> lStageObjects)

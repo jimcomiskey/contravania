@@ -34,7 +34,7 @@ namespace RunAndGun.Actors
             _health = 32;
 
             ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion2"), position, 32, 32, 5, 150, Color.White, 1f, false, false, this.CurrentStage);
-            ExplosionSound = content.Load<SoundEffect>("Sounds/Explosion1");
+            ExplosionSound = GameSounds.Explosion1;
 
             projectileTexture = content.Load<Texture2D>("Sprites/Projectiles/redbullet_large");
         }

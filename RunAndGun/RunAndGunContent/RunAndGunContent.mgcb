@@ -1,4 +1,4 @@
-
+﻿
 #----------------------------- Global Properties ----------------------------#
 
 /outputDir:bin
@@ -12,18 +12,6 @@
 
 
 #---------------------------------- Content ---------------------------------#
-
-#begin StageData/Level1Tileset.png
-/importer:TextureImporter
-/processor:TextureProcessor
-/processorParam:ColorKeyColor=255,0,255,255
-/processorParam:ColorKeyEnabled=True
-/processorParam:GenerateMipmaps=False
-/processorParam:PremultiplyAlpha=True
-/processorParam:ResizeToPowerOfTwo=False
-/processorParam:MakeSquare=False
-/processorParam:TextureFormat=Color
-/build:StageData/Level1Tileset.png
 
 #begin Sprites/billrizeridle.png
 /importer:TextureImporter
@@ -61,12 +49,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/billrizerrunningtorso.png
 
-#begin Music/Contra - Jungle Theme.mp3
-/importer:Mp3Importer
-/processor:SongProcessor
-/processorParam:Quality=Best
-/build:Music/Contra - Jungle Theme.mp3
-
 #begin SpriteFont1.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor
@@ -85,24 +67,6 @@
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
 /build:Sprites/billrizerdropping.png
-
-#begin Sounds/gunshot.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/gunshot.wav
-
-#begin Sounds/gunshot2.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/gunshot2.wav
-
-#begin Sounds/jumpland.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/jumpland.wav
 
 #begin Sprites/billrizerjumping.png
 /importer:TextureImporter
@@ -152,18 +116,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/Explosion1.png
 
-#begin Sounds/Explosion1.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/Explosion1.wav
-
-#begin Sounds/Killed.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/Killed.wav
-
 #begin Sprites/billrizerprone.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -188,12 +140,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/billrizermiscsprites.png
 
-#begin Sounds/deathsound.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/deathsound.wav
-
 #begin Sprites/billrizerdying.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -217,18 +163,6 @@
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
 /build:Sprites/billrizeridlelegs.png
-
-#begin Sounds/gamepause.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/gamepause.wav
-
-#begin Sounds/redalert.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/redalert.wav
 
 #begin Sprites/Projectiles/basicbulletanimated.png
 /importer:TextureImporter
@@ -266,18 +200,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/Enemies/Turret.png
 
-#begin Sounds/gunshot3.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/gunshot3.wav
-
-#begin Sounds/projectilehit.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/projectilehit.wav
-
 #begin Sprites/Bosses/boss1panel.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -301,24 +223,6 @@
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
 /build:Sprites/Explosion2.png
-
-#begin Sounds/Explosion2.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/Explosion2.wav
-
-#begin Sounds/Explosion3.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/Explosion3.wav
-
-#begin Music/fanfare.mp3
-/importer:Mp3Importer
-/processor:SongProcessor
-/processorParam:Quality=Best
-/build:Music/fanfare.mp3
 
 #begin Sprites/Bosses/boss1backlayer.png
 /importer:TextureImporter
@@ -344,18 +248,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/Bosses/boss1frontlayer.png
 
-#begin StageData/Level1TilesetALT.png
-/importer:TextureImporter
-/processor:TextureProcessor
-/processorParam:ColorKeyColor=255,0,255,255
-/processorParam:ColorKeyEnabled=True
-/processorParam:GenerateMipmaps=False
-/processorParam:PremultiplyAlpha=True
-/processorParam:ResizeToPowerOfTwo=False
-/processorParam:MakeSquare=False
-/processorParam:TextureFormat=Color
-/build:StageData/Level1TilesetALT.png
-
 #begin Sprites/TitleScreen.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -379,24 +271,6 @@
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
 /build:Sprites/Cursor.png
-
-#begin Sounds/playeritem.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/playeritem.wav
-
-#begin Sounds/spreadgunshot.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/spreadgunshot.wav
-
-#begin Sounds/spreadgunshot2.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/spreadgunshot2.wav
 
 #begin Sprites/Projectiles/redbullet_medium.png
 /importer:TextureImporter
@@ -541,18 +415,6 @@
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
 /build:Sprites/Enemies/PlayerItemRapidGun.png
-
-#begin Sounds/machinegunshot1.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/machinegunshot1.wav
-
-#begin Sounds/machinegunshot2.wav
-/importer:WavImporter
-/processor:SoundEffectProcessor
-/processorParam:Quality=Best
-/build:Sounds/machinegunshot2.wav
 
 #begin Sprites/Projectiles/redbullet_medium_animated.png
 /importer:TextureImporter

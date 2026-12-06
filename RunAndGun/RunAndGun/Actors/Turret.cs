@@ -76,7 +76,7 @@ namespace RunAndGun.Actors
             projectileTexture = content.Load<Texture2D>("Sprites/Projectiles/basicbullet");
 
             ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion2"), WorldPosition, 5, 150, Color.White, 1f, false, this.CurrentStage);
-            ExplosionSound = content.Load<SoundEffect>("Sounds/Explosion2");
+            ExplosionSound = GameSounds.Explosion2;
 
             _gun = new EnemyGun(this, projectileTexture);
 

@@ -48,9 +48,7 @@ namespace RunAndGun.Actors
         private Animation _runningLegsAnimation;
         private Animation _jumpingAnimation;
 
-        private SoundEffect _soundPlayerLand;
         
-        private SoundEffect _soundDeath;
         private PlayerSpriteCollection _playermiscsprites;        
 
         
@@ -213,9 +211,7 @@ namespace RunAndGun.Actors
 
             
 
-            _soundPlayerLand = content.Load<SoundEffect>("Sounds/jumpland");
             
-            _soundDeath = content.Load<SoundEffect>("Sounds/deathsound");
             
             // Set the starting position of the player around the middle of the screen and to the back            
             WorldPosition = position; 
@@ -1176,7 +1172,7 @@ namespace RunAndGun.Actors
             if (this.IsOnGround && !playerwasonground)
             {
                 //Debug.WriteLine("Player Hit Ground " + gameTime.ElapsedGameTime.Seconds.ToString());
-                _soundPlayerLand.Play();
+                RomAudio.PlayEffect(GameSounds.PlayerLand);
             }
 
             this.DebugInfo += this.IsOnStairs;
@@ -1333,7 +1329,7 @@ namespace RunAndGun.Actors
         }
         public override void Die(CVGameTime gameTime)
         {
-            _soundDeath.Play();
+            RomAudio.PlayEffect(GameSounds.PlayerDeath);
             _deathAnimation.Play();
             
             if (LifeCount > 0)

@@ -20,7 +20,7 @@ namespace RunAndGun.Actors
         public PlayerItem(ContentManager content, Vector2 position, Stage stage, string itemType) : base(content, position, stage, itemType)
         {
             _imageTexture = content.Load<Texture2D>(string.Format("Sprites/Enemies/PlayerItem{0}", itemType));
-            ExplosionSound = content.Load<SoundEffect>("Sounds/playeritem");
+            ExplosionSound = GameSounds.ItemPickup;
             ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), this.WorldPosition, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
             CollisionIsHazardous = false;
             VulnerableToBullets = false;
@@ -82,7 +82,7 @@ namespace RunAndGun.Actors
         public override void Die(CVGameTime gameTime)
         {
             //soundDestroyed.Play();
-            ExplosionSound.Play();
+            RomAudio.PlayEffect(ExplosionSound);
             
             base.Die(gameTime);
 

@@ -45,7 +45,7 @@ namespace RunAndGun.Actors
             spritecollectionlist = new List<PlayerSpriteCollection>();
             turrettileset = content.Load<Texture2D>("Sprites/Enemies/Panel");
             ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion2"), WorldPosition, 5, 150, Color.White, 1f, false, this.CurrentStage);
-            ExplosionSound = content.Load<SoundEffect>("Sounds/Explosion2");
+            ExplosionSound = GameSounds.Explosion2;
 
             spritecollection = new PlayerSpriteCollection();
             spritecollection.Initialize(SwapColor(turrettileset, new Color(192, 32, 0), new Color(184, 28, 12)), position, 3, Color.White, 1f);
@@ -105,7 +105,7 @@ namespace RunAndGun.Actors
         }
         public override void Die(CVGameTime gameTime)
         {
-            ExplosionSound.Play();
+            RomAudio.PlayEffect(ExplosionSound);
             var item = new PlayerItem(_contentManager, WorldPosition, CurrentStage, _itemType);
             CurrentStage.ActiveEnemies.Add(item);
 
