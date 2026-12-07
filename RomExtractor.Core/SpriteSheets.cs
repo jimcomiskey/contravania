@@ -56,6 +56,28 @@ public class SpriteSheets {
     public const int MedalWidth = 8, MedalHeight = 16, CursorSize = 16;
     const int MedalTile = 0x0A, CursorSprite = 0xAA, IntroGraphicsEntry = 1, IntroBank = 6, IntroPalettes = 0xB335;
 
+    // The player is drawn from one sprite code per frame, $02-$1D followed by the water splash $73. Player 1 draws each tile with its own
+    // sprite palette (blue legs, red torso) and player 2 forces palette 1 (all red), which are the same on every stage. The ROM turns the curled jump and hit frames
+    // ($08-$0B) upside down by flipping both ways, which mirrors a frame about its origin, so those four follow as extra frames.
+    // The strip repeats all of those frames with the torso one pixel lower, which is how the ROM shows the recoil of a shot and the
+    // bobbing in water (the tiles the legs share between frames stay put).
+    public const int PlayerFirstCode = 0x02, PlayerLastCode = 0x1D, PlayerSplashCode = 0x73;
+    public const int PlayerRotatedFirstCode = 0x08, PlayerRotatedLastCode = 0x0B;
+    const int PlayerCodes = PlayerLastCode - PlayerFirstCode + 2, PlayerRotatedCodes = PlayerRotatedLastCode - PlayerRotatedFirstCode + 1;
+    public const int PlayerFramesPerPose = PlayerCodes + PlayerRotatedCodes, PlayerFrames = PlayerFramesPerPose * 2;
+    public const int PlayerCellWidth = 48, PlayerCellHeight = 48, PlayerOriginX = 24, PlayerOriginY = 32;
+
+    public static string PlayerFileName(int player) => $"Sprite_Player{player + 1}.png";
+
+    // The cell of a sprite code in the player strip: rotated is the upside down version of $08-$0B and lowered is the one with the
+    // torso a pixel down.
+    public static int PlayerFrame(int code, bool rotated = false, bool lowered = false) {
+        if (rotated && (code < PlayerRotatedFirstCode || code > PlayerRotatedLastCode))
+            throw new ArgumentException($"Sprite {code:X2} has no rotated frame.", nameof(code));
+        int frame = rotated ? PlayerCodes + code - PlayerRotatedFirstCode : code == PlayerSplashCode ? PlayerCodes - 1 : code - PlayerFirstCode;
+        return frame + (lowered ? PlayerFramesPerPose : 0);
+    }
+
     const int SpriteBank = 1, SpriteBankAddress = 0x8000, SpriteTable = 0xB030, SpriteTable1Offset = 0x7F * 2;
     const int HorizontalFlip = 0x40, VerticalFlip = 0x80;
 
@@ -67,7 +89,11 @@ public class SpriteSheets {
 
     byte Read(int address) => prg[SpriteBank * 0x4000 + address - SpriteBankAddress];
 
-    public List<Tile> Decode(int code) {
+    public List<Tile> Decode(int code) => Decode(code, out _);
+
+    // sharedFrom is the index of the first tile that comes from a jump, which sprites share with each other (the lower body).
+    public List<Tile> Decode(int code, out int sharedFrom) {
+        sharedFrom = int.MaxValue;
         int pointer = SpriteTable + (code < 0x80 ? (code - 1) * 2 : SpriteTable1Offset + (code - 0x80) * 2);
         int address = Read(pointer) | (Read(pointer + 1) << 8);
         int count = Read(address++);
@@ -78,7 +104,10 @@ public class SpriteSheets {
 
         var tiles = new List<Tile>();
         for (int i = 0; i < count; i++) {
-            if (Read(address) == 0x80) address = Read(address + 1) | (Read(address + 2) << 8);
+            if (Read(address) == 0x80) {
+                address = Read(address + 1) | (Read(address + 2) << 8);
+                sharedFrom = Math.Min(sharedFrom, i);
+            }
             tiles.Add(new Tile((sbyte)Read(address), Read(address + 1), Read(address + 2), (sbyte)Read(address + 3)));
             address += 4;
         }
@@ -144,6 +173,35 @@ public class SpriteSheets {
         var cursor = new SpriteSheets(prgRom).RenderStrip(new[] { CursorSprite }, introChr, introPalettes, out int cursorWidth, out int cursorHeight, null,
             CursorSize, CursorSize, CursorSize / 2, CursorSize / 2);
         PngWriter.Save(Path.Combine(outDir, CursorFileName), cursor, cursorWidth, cursorHeight, 1);
+    }
+
+    // Writes the player sprite strips, one per player palette, into outDir.
+    public static void ExportPlayer(byte[] prgRom, string outDir) {
+        var stageData = new StageData(prgRom);
+        var (chr, _) = stageData.BuildChr(0, new GraphicsScripts(prgRom));
+        var palettes = stageData.GetPalettes(0);
+        var sheets = new SpriteSheets(prgRom);
+        var frames = new List<Tile>[PlayerFrames];
+        var codes = Enumerable.Range(PlayerFirstCode, PlayerLastCode - PlayerFirstCode + 1).Append(PlayerSplashCode);
+        foreach (int code in codes) {
+            var tiles = sheets.Decode(code, out int sharedFrom);
+            bool rotates = code >= PlayerRotatedFirstCode && code <= PlayerRotatedLastCode;
+            foreach (bool lowered in new[] { false, true }) {
+                // The ROM lowers the torso first and then flips the whole sprite.
+                var shifted = tiles.Select((tile, i) => lowered && i < sharedFrom ? tile with { Y = tile.Y + 1 } : tile).ToList();
+                frames[PlayerFrame(code, false, lowered)] = shifted;
+                if (rotates)
+                    frames[PlayerFrame(code, true, lowered)] = shifted.Select(tile => new Tile(-16 - tile.Y, tile.Index, tile.Attribute ^ (HorizontalFlip | VerticalFlip), -8 - tile.X)).ToList();
+            }
+        }
+        for (int player = 0; player < 2; player++) {
+            // Player 2's sprite attribute forces palette 1 on every tile; player 1's leaves each tile its own palette (the red parts are
+            // the torso, gun and headband).
+            var overrides = frames.Select(_ => player == 0 ? -1 : player).ToArray();
+            var pixels = RenderSprites(frames, chr, palettes, out int width, out int height, overrides,
+                PlayerCellWidth, PlayerCellHeight, PlayerOriginX, PlayerOriginY);
+            PngWriter.Save(Path.Combine(outDir, PlayerFileName(player)), pixels, width, height, 1);
+        }
     }
 
     // Writes the sprite strips the game uses on a stage into outDir.

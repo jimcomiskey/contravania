@@ -15,7 +15,9 @@ namespace RunAndGun
     // Command Line Arguments:
     //
     // [/StartupGame:TitleScreen||Contra||ContraVania]
-    // [/PlayerStartingPosition:[X]
+    // [/PlayerStartingPosition:[X] - pixels added to the default start (the left edge, or one column in for Contra)
+    // PlayerCount - number of players (1-4), instead of the number picked on the title screen
+    // LifeCount - starting lives per player, default 3
     // PlayerStartingLevel - ROM stage number for Contra, default 0 (Jungle); 4 = Snow Field
 
     // WindowedMode
@@ -203,7 +205,13 @@ namespace RunAndGun
 
                         _currentStage = new Stage(_worldContent);
 
-                        for (int iPlayerID = 1; iPlayerID <= _titleScreen.NumPlayers; iPlayerID++)
+                        int playerCount = _titleScreen.NumPlayers;
+                        if (this.LaunchParameters.ContainsKey("PlayerCount"))
+                        {
+                            playerCount = int.Parse(this.LaunchParameters["PlayerCount"]);
+                        }
+
+                        for (int iPlayerID = 1; iPlayerID <= playerCount; iPlayerID++)
                         {
                             var newPlayer = new Player(iPlayerID, this);
                             _players.Add(newPlayer);
@@ -216,10 +224,11 @@ namespace RunAndGun
                         }
                         //players.Add(new Player(2, this));
 
-                        int playerStartingPosition = 0;
+                        // Contra starts one column in so that the first jungle platform is under the player instead of the water.
+                        int playerStartingPosition = CurrentGame == GameType.Contra ? _currentStage.TileWidth : 0;
                         if (this.LaunchParameters.ContainsKey("PlayerStartingPosition"))
                         {
-                            playerStartingPosition = int.Parse(this.LaunchParameters["PlayerStartingPosition"]);
+                            playerStartingPosition += int.Parse(this.LaunchParameters["PlayerStartingPosition"]);
                         }
 
                         string initialStage;
