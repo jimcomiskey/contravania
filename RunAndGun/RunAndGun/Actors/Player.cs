@@ -877,8 +877,7 @@ namespace RunAndGun.Actors
 
                     if (this.WorldPosition.X > (this.CurrentStage.MapWidth * CurrentStage.TileWidth - Game.iScreenModelWidth ))
                     {
-                        if (CurrentStage.Game.CurrentGame == Game.GameType.Contra)
-                            CurrentStage.AutoScroll = true;
+                        CurrentStage.AutoScroll = true;
                     }
                 }
             }

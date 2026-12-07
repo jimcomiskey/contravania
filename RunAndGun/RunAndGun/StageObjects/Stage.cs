@@ -44,18 +44,8 @@ namespace RunAndGun
         //public enum TileLayers { Display = 0, Collisions = 1 };
 
         //private const int iTilePlatformDropOffset = 4;
-        private int iTilePlatformDropOffset
-        {
-            get
-            {
-                // in Contra, player is slightly inset into the platform tile.
-                // in Castlevania, player is directly on top of the tile, they do not intersect with it.
-                if (Game.CurrentGame == Game.GameType.Contra)
-                    return 4;
-                else
-                    return 0;
-            }
-        }
+        // The player is slightly inset into the platform tile.
+        private const int iTilePlatformDropOffset = 4;
         public int TileWidth = 32;
         public int TileHeight = 32;
         public Vector2 CameraPosition;
@@ -88,9 +78,7 @@ namespace RunAndGun
         private float momentOfSilence = 0.5f; // amount of time to wait before playing stage complete tune, for dramatic effect
         private bool fanfarePlaying;
         
-        // The music played during gameplay
-        private Song _gameplayMusic;
-        // When the stage's music comes from the player's ROM, the sound driver plays it instead of the Song content above.
+        // The stage's music comes from the player's ROM, played by the sound driver.
         private bool _useRomMusic;
         private int _romMusicId;
         private Enemy _completionBoss;
@@ -138,7 +126,6 @@ namespace RunAndGun
             _worldContent = worldcontent;
 
             TiledSharp.TmxMap tmx;
-            string appDirectory = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
 
             if (!RomData.TryLoadSprite(game.Content, RomExtractor.Core.SpriteSheets.MedalsFileName, out Texture2D medals))
                 throw new InvalidOperationException("The lives display needs the medal generated from your Contra (USA) ROM (" + RomExtractor.Core.SpriteSheets.MedalsFileName + "). Restart the game and select the ROM when asked.");
@@ -149,80 +136,32 @@ namespace RunAndGun
             for (int player = 3; player <= _playerLifeIcons.Length; player++)
                 _playerLifeIcons[player - 1] = TextureHelper.SwapPlayerColor(medals, player);
 
-            if (game.CurrentGame == Game.GameType.Contra)
+            // Contra stages are generated from the player's own ROM.
+            if (!RomData.TryGetStageTmxPath(stageid, out string tmxFile))
+                throw new InvalidOperationException("Contra stage '" + stageid + "' needs data generated from your Contra (USA) ROM. Restart the game and select the ROM when asked.");
+
+            _useRomMusic = RomAudio.Available && RomData.TryGetStageMusicId(stageid, out _romMusicId);
+
+            PlayMusic();
+
+            if (!File.Exists(tmxFile))
+                throw new FileNotFoundException(string.Format("Cannot load file: {0}", tmxFile));
+
+            Trace.TraceInformation("Tmx file located: {0}", tmxFile);
+            tmx = new TiledSharp.TmxMap(tmxFile);
+            using (FileStream tilesetStream = File.OpenRead(tmx.Tilesets[0].Image.Source))
             {
-                // Contra stages are generated from the player's own ROM.
-                if (!RomData.TryGetStageTmxPath(stageid, out string tmxFile))
-                    throw new InvalidOperationException("Contra stage '" + stageid + "' needs data generated from your Contra (USA) ROM. Restart the game and select the ROM when asked.");
-                //explosionTexture = content.Load<Texture2D>("Sprites/Explosion1");
-                //explosionSound = content.Load<SoundEffect>("Sounds/Explosion1");
-
-                _useRomMusic = RomAudio.Available && RomData.TryGetStageMusicId(stageid, out _romMusicId);
-                
-                PlayMusic();
-
-                if (File.Exists(tmxFile))
-                {
-                    Trace.TraceInformation("Tmx file located: {0}", tmxFile);
-                    tmx = new TiledSharp.TmxMap(tmxFile);
-                    using (FileStream tilesetStream = File.OpenRead(tmx.Tilesets[0].Image.Source))
-                    {
-                        _backgroundTileSource.Add(Texture2D.FromStream(game.GraphicsDevice, tilesetStream));
-                    }
-                    Trace.TraceInformation("Tmx file loaded.");
-                }
-                else
-                {
-                    throw new FileNotFoundException(string.Format("Cannot load file: {0}", tmxFile));
-                }
-                _screenTileWidth = 8;
-                
+                _backgroundTileSource.Add(Texture2D.FromStream(game.GraphicsDevice, tilesetStream));
             }
-            else
-            {
-
-                switch (stageid)
-                {
-                    case "Castlevania1-1-1":
-                        {
-                            _gameplayMusic = worldcontent.Load<Song>("Music/Level1VampireKiller");
-                            PlayMusic();
-                            _backgroundTileSource.Add(worldcontent.Load<Texture2D>("StageData/Level1A"));
-                            tmx = new TiledSharp.TmxMap(appDirectory + "\\LevelMaps\\" + stageid + ".tmx");
-                            
-                            _screenTileWidth = 16;
-
-                            Stage nextSection = new Stage(worldcontent);
-                            nextSection.Initialize(this.Game, worldcontent, "Castlevania1-1-2", this.TileWidth, this.TileHeight);
-                            
-                            _portals.Add("Castlevania1-1-2", nextSection);
-                            break;
-                        }
-                    case "Castlevania1-1-2":
-                        {
-                            _backgroundTileSource.Add(worldcontent.Load<Texture2D>("StageData/Level1B"));
-                            tmx = new TiledSharp.TmxMap(appDirectory + "\\LevelMaps\\" + stageid + ".tmx");
-                            _screenTileWidth = 16;
-                            break;
-                        }
-                    default:
-                        {
-                            throw new Exception("Unexpected level ID: " + stageid);                            
-                        }
-                }
-            }
-
-            
+            Trace.TraceInformation("Tmx file loaded.");
+            _screenTileWidth = 8;
 
             // Initialize StageTiles
             InitializeStageTiles(tmx);
 
-            if (game.CurrentGame == Game.GameType.Contra)
-            {
-                InitializeWaitingEnemies(worldcontent, tmx);
-                InitializeSpecialStageObjects(worldcontent, uniqueBackgroundObjects, tmx, tmx.ObjectGroups[SpecialStageBackgroundObjectsGroupName].Objects);
-                InitializeSpecialStageObjects(worldcontent, uniqueForegroundObjects, tmx, tmx.ObjectGroups[SpecialStageForegroundObjectsGroupName].Objects);                
-            }
+            InitializeWaitingEnemies(worldcontent, tmx);
+            InitializeSpecialStageObjects(worldcontent, uniqueBackgroundObjects, tmx, tmx.ObjectGroups[SpecialStageBackgroundObjectsGroupName].Objects);
+            InitializeSpecialStageObjects(worldcontent, uniqueForegroundObjects, tmx, tmx.ObjectGroups[SpecialStageForegroundObjectsGroupName].Objects);
 
             // Set the time keepers to zero
             _previousSpawnTime = TimeSpan.Zero;
@@ -413,32 +352,12 @@ namespace RunAndGun
 
         public void PlayMusic()
         {
-            if (_useRomMusic)
+            if (_useRomMusic && !Game.LaunchParameters.ContainsKey("DoNotPlayMusic"))
             {
-                if (!Game.LaunchParameters.ContainsKey("DoNotPlayMusic"))
-                {
-                    if (RomAudio.IsPaused)
-                        RomAudio.Resume();
-                    else
-                        RomAudio.PlayMusic(_romMusicId);
-                }
-            }
-            else if (_gameplayMusic != null && !Game.LaunchParameters.ContainsKey("DoNotPlayMusic"))
-            {
-                // Due to the way the MediaPlayer plays music,
-                // we have to catch the exception. Music will play when the game is not tethered
-                try
-                {
-                    // Play the music
-                    if (MediaPlayer.State == MediaState.Paused)
-                        MediaPlayer.Resume();
-                    else
-                        MediaPlayer.Play(_gameplayMusic);
-
-                    // Loop the currently playing song
-                    MediaPlayer.IsRepeating = true;
-                }
-                catch { }
+                if (RomAudio.IsPaused)
+                    RomAudio.Resume();
+                else
+                    RomAudio.PlayMusic(_romMusicId);
             }
         }
         public void PauseMusic()
@@ -449,7 +368,6 @@ namespace RunAndGun
             }
             else
             {
-                MediaPlayer.Pause();
                 RomAudio.PlayEffect(GameSounds.Pause);
             }
         }
@@ -1007,19 +925,6 @@ namespace RunAndGun
             }
         }
 
-        public void AddEnemy(string enemyType, Vector2 spawnPosition)
-        {
-            Enemy e;
-            //Enemies.Add(new Enemy(worldPosition,       
-            switch (enemyType)
-            {
-                case "Zombie":
-                    e = new Actors.Zombie(_worldContent, spawnPosition, this, "Zombie");
-                    e.WorldPosition = new Vector2(spawnPosition.X, spawnPosition.Y - e.BoundingBox().Height);
-                    ActiveEnemies.Add(e);
-                    break;
-            }            
-        }
         public void AddExplosion(Vector2 position, Animation explosion, int explosionSound, int delayStart)
         {
             explosion.DelayStart = delayStart;

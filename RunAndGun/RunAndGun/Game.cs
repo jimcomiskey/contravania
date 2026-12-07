@@ -15,7 +15,7 @@ namespace RunAndGun
     // Command Line Arguments:
     //
     // [/StartupGame:TitleScreen||Contra||ContraVania]
-    // [/PlayerStartingPosition:[X] - pixels added to the default start (the left edge, or one column in for Contra)
+    // [/PlayerStartingPosition:[X] - pixels added to the default start (one column in)
     // PlayerCount - number of players (1-4), instead of the number picked on the title screen
     // LifeCount - starting lives per player, default 3
     // PlayerStartingLevel - ROM stage number for Contra, default 0 (Jungle); 4 = Snow Field
@@ -180,18 +180,14 @@ namespace RunAndGun
 
                 case GameState.Initializing:
                     {
-                        // if playing ContraVania, load world content from ContraVania folder.
-                        // otherwise, assume we are playing Contra, which loads from Content folder, same as Core Game Content.
-                        //if (CurrentGame == GameType.ContraVania)
-                        //{
-                        //    _worldContent = new ContentManager(this.Services);
-                        //    _worldContent.RootDirectory = "ContraVania";
-                        //}
-                        //else
-                        //{
-                        _worldContent = Content;
-                        //}
+                        // The ContraVania half of the game has no assets yet.
+                        if (CurrentGame == GameType.ContraVania)
+                        {
+                            this.Exit();
+                            break;
+                        }
 
+                        _worldContent = Content;
                         //var directInput = new DirectInput();
 
                         //IList<DeviceInstance> devices = null;
@@ -225,7 +221,7 @@ namespace RunAndGun
                         //players.Add(new Player(2, this));
 
                         // Contra starts one column in so that the first jungle platform is under the player instead of the water.
-                        int playerStartingPosition = CurrentGame == GameType.Contra ? _currentStage.TileWidth : 0;
+                        int playerStartingPosition = _currentStage.TileWidth;
                         if (this.LaunchParameters.ContainsKey("PlayerStartingPosition"))
                         {
                             playerStartingPosition += int.Parse(this.LaunchParameters["PlayerStartingPosition"]);
@@ -238,21 +234,14 @@ namespace RunAndGun
                         }
                         else
                         {
-                            if (CurrentGame == GameType.Contra)
+                            int playerStartingLevel = 0;
+                            if (this.LaunchParameters.ContainsKey("PlayerStartingLevel"))
                             {
-                                int playerStartingLevel = 0;
-                                if (this.LaunchParameters.ContainsKey("PlayerStartingLevel"))
-                                {
-                                    playerStartingLevel = int.Parse(this.LaunchParameters["PlayerStartingLevel"]);
-                                }
-                                if (!RomData.TryGetStageIdForLevel(playerStartingLevel, out initialStage))
-                                {
-                                    throw new System.ArgumentException("PlayerStartingLevel " + playerStartingLevel + " is not supported yet (0 = Jungle, 4 = Snow Field).");
-                                }
+                                playerStartingLevel = int.Parse(this.LaunchParameters["PlayerStartingLevel"]);
                             }
-                            else
+                            if (!RomData.TryGetStageIdForLevel(playerStartingLevel, out initialStage))
                             {
-                                initialStage = "Castlevania1-1-1";
+                                throw new System.ArgumentException("PlayerStartingLevel " + playerStartingLevel + " is not supported yet (0 = Jungle, 4 = Snow Field).");
                             }
                         }
 
@@ -264,15 +253,7 @@ namespace RunAndGun
                                             _currentStage, _startingLifeCount);
 
 
-                        if (CurrentGame == GameType.Contra)
-                        {
-
-                            _currentStage.Initialize(this, _worldContent, initialStage, 32, 32);
-                        }
-                        else
-                        {
-                            _currentStage.Initialize(this, _worldContent, initialStage, 16, 16);
-                        }
+                        _currentStage.Initialize(this, _worldContent, initialStage, 32, 32);
                         _currentStage.Players = _players;
 
                         this.ResetElapsedTime();

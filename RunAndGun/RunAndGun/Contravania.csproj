@@ -23,15 +23,6 @@
 		<MonoGameContentReference Include="..\RunAndGunContent\RunAndGunContent.mgcb">
 			<Link>Content\RunAndGunContent.mgcb</Link>			
 		</MonoGameContentReference>
-		<MonoGameContentReference Include="..\..\ContraVania\ContraVania.mgcb">
-			<Link>Content\ContraVania.mgcb</Link>
-		</MonoGameContentReference>
-		<None Update="LevelMaps\Castlevania1-1-1.tmx">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
-		<None Update="LevelMaps\Castlevania1-1-2.tmx">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
 		<None Update="appsettings.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
