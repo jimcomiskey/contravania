@@ -73,18 +73,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/billrizerjumping.png
 
-#begin Sprites/Projectiles/basicbullet.png
-/importer:TextureImporter
-/processor:TextureProcessor
-/processorParam:ColorKeyColor=255,0,255,255
-/processorParam:ColorKeyEnabled=True
-/processorParam:GenerateMipmaps=False
-/processorParam:PremultiplyAlpha=True
-/processorParam:ResizeToPowerOfTwo=False
-/processorParam:MakeSquare=False
-/processorParam:TextureFormat=Color
-/build:Sprites/Projectiles/basicbullet.png
-
 #begin Sprites/Explosion1.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -157,18 +145,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/Projectiles/basicbulletanimated.png
 
-#begin Sprites/Explosion2.png
-/importer:TextureImporter
-/processor:TextureProcessor
-/processorParam:ColorKeyColor=255,0,255,255
-/processorParam:ColorKeyEnabled=True
-/processorParam:GenerateMipmaps=False
-/processorParam:PremultiplyAlpha=True
-/processorParam:ResizeToPowerOfTwo=False
-/processorParam:MakeSquare=False
-/processorParam:TextureFormat=Color
-/build:Sprites/Explosion2.png
-
 #begin Sprites/TitleScreen.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -204,18 +180,6 @@
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
 /build:Sprites/Projectiles/redbullet_medium.png
-
-#begin Sprites/Projectiles/redbullet_explode.png
-/importer:TextureImporter
-/processor:TextureProcessor
-/processorParam:ColorKeyColor=255,0,255,255
-/processorParam:ColorKeyEnabled=True
-/processorParam:GenerateMipmaps=False
-/processorParam:PremultiplyAlpha=True
-/processorParam:ResizeToPowerOfTwo=False
-/processorParam:MakeSquare=False
-/processorParam:TextureFormat=Color
-/build:Sprites/Projectiles/redbullet_explode.png
 
 #begin Sprites/Projectiles/redbullet_large.png
 /importer:TextureImporter

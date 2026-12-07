@@ -48,15 +48,18 @@ namespace RunAndGun.GameObjects
         public Action<Projectile> Exploded;
 
         
+        // The size of the area that hurts, when it is not the size of the image.
+        public Point HitSize;
+
         public int Width()
         {
-            return Image().FrameWidth;
+            return HitSize.X > 0 ? HitSize.X : Image().FrameWidth;
             
         }
 
         public int Height()
         {
-            return Image().FrameHeight;            
+            return HitSize.Y > 0 ? HitSize.Y : Image().FrameHeight;            
         }
 
 

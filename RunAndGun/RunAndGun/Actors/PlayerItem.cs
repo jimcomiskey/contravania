@@ -61,7 +61,6 @@ namespace RunAndGun.Actors
             UpdatePosition();
 
             ExplosionSound = GameSounds.ItemPickup;
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), WorldPosition, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
             CollisionIsHazardous = false;
             VulnerableToBullets = false;
 

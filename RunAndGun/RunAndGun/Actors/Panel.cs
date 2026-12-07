@@ -57,7 +57,7 @@ namespace RunAndGun.Actors
             VulnerableToBullets = false;
             CollisionIsHazardous = false;
 
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion2"), position, 32, 32, 5, 150, Color.White, 1f, false, false, CurrentStage);
+            RomEffects.InitializeExplosion(ExplosionAnimation, content, properties, position, CurrentStage);
             ExplosionSound = GameSounds.Explosion2;
         }
 

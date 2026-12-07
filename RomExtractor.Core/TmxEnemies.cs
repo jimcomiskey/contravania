@@ -162,7 +162,7 @@ public static class TmxEnemies {
         if (!stage.Indoor && !stage.Vertical) {
             foreach (var s in spawns) {
                 string romName = EnemySpawns.TypeName(stageNumber, s.Type);
-                string romProps = $"<property name=\"RomType\" value=\"{s.Type:X2}\"/><property name=\"RomName\" value=\"{romName}\"/><property name=\"RomAttribute\" value=\"{s.Attribute}\"/>";
+                string romProps = $"<property name=\"RomType\" value=\"{s.Type:X2}\"/><property name=\"RomName\" value=\"{romName}\"/><property name=\"RomAttribute\" value=\"{s.Attribute}\"/><property name=\"Explosion\" value=\"{(bossWall.CloudyExplosion(s.Type) ? "Cloud" : "Ring")}\"/><property name=\"EffectsSheet\" value=\"{SpriteSheets.EffectsFileName(stageNumber)}\"/>";
                 if (Actors.TryGetValue(s.Type, out var actor)) {
                     string item = s.Type == CapsuleType
                         ? ItemProperties(s.Attribute, stageNumber) + $"<property name=\"Health\" value=\"{bossWall.Health(CapsuleType)}\"/><property name=\"HitBox\" value=\"{BoxValue(bossWall.HitBox(CapsuleType))}\"/>"

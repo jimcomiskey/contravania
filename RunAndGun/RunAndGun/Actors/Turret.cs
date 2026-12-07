@@ -67,10 +67,10 @@ namespace RunAndGun.Actors
             VulnerableToBullets = false;
             CollisionIsHazardous = false;
 
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion2"), position, 32, 32, 5, 150, Color.White, 1f, false, false, CurrentStage);
+            RomEffects.InitializeExplosion(ExplosionAnimation, content, properties, position, CurrentStage);
             ExplosionSound = GameSounds.Explosion2;
 
-            _gun = new EnemyGun(this, content.Load<Texture2D>("Sprites/Projectiles/basicbullet"));
+            _gun = new EnemyGun(this, RomEffects.Load(content, properties));
         }
 
         // The center of the 32x32 super-tile the gun is drawn in.

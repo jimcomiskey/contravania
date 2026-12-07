@@ -39,7 +39,6 @@ namespace RunAndGun.Actors
         private const int FrameHidden = 0, FrameAimStraight = 3, FrameAimUp = 4, FrameAimDown = 5;
 
         private EnemyGun _gun;
-        Texture2D projectileTexture;
 
         private readonly SniperKind _kind;
         private readonly Texture2D _sheet;
@@ -53,10 +52,11 @@ namespace RunAndGun.Actors
         private double _elapsed;
         private int _targetClockAngle;
 
-        public Sniper(ContentManager content, Vector2 position, Stage stage, string enemytype, int romAttribute, string spriteSheet)
+        public Sniper(ContentManager content, Vector2 position, Stage stage, string enemytype, int romAttribute, IDictionary<string, string> properties)
             : base(content, position, stage, enemytype)
         {
             _kind = (SniperKind)romAttribute;
+            string spriteSheet = properties["SpriteSheet"];
             if (!RomData.TryLoadSprite(content, spriteSheet, out _sheet))
                 throw new InvalidOperationException("The sniper needs the ROM-generated " + spriteSheet);
 
@@ -66,12 +66,19 @@ namespace RunAndGun.Actors
             _frame = _kind == SniperKind.Standing ? FrameAimStraight : FrameHidden;
             SetExposed(_kind == SniperKind.Standing);
 
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), position, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
+            RomEffects.InitializeExplosion(ExplosionAnimation, content, properties, position, this.CurrentStage);
             ExplosionSound = GameSounds.Explosion1;
 
-            projectileTexture = content.Load<Texture2D>("Sprites/Projectiles/basicbullet");
+            _gun = new EnemyGun(this, RomEffects.Load(content, properties));
+        }
 
-            _gun = new EnemyGun(this, projectileTexture);
+        protected override Vector2 ExplosionPosition
+        {
+            get
+            {
+                Rectangle box = BoundingBox();
+                return new Vector2(box.Center.X - 16, box.Center.Y - 16);
+            }
         }
 
         public override Rectangle BoundingBox(Vector2 proposedPosition)

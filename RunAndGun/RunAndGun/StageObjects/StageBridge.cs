@@ -13,7 +13,7 @@ namespace RunAndGun.GameObjects
     class StageBridge : StageObject
     {
         private List<StageTile> bridgepieces = new List<StageTile>();
-        private Texture2D _explosionAnimationStrip;
+        private Texture2D _effects;
         public bool Exploding;
         private int _explosionPlayCount = 0;
         // The next bridge piece blows up when the previous explosion sound has finished.
@@ -23,7 +23,7 @@ namespace RunAndGun.GameObjects
         // Tile that replaces a destroyed section (the ROM's blank super-tile).
         private int _blankGid;
         
-        public void InitializeBridge(ContentManager content, Point coordinates, int sections, int blankGid)
+        public void InitializeBridge(ContentManager content, Point coordinates, int sections, int blankGid, IDictionary<string, string> properties)
         {
             _sections = sections;
             _blankGid = blankGid;
@@ -34,7 +34,7 @@ namespace RunAndGun.GameObjects
             }
 
             
-            _explosionAnimationStrip = content.Load<Texture2D>("Sprites/Explosion2");
+            _effects = RomEffects.Load(content, properties);
 
         }
 
@@ -87,7 +87,7 @@ namespace RunAndGun.GameObjects
 
             Animation explosion = new Animation();
             Vector2 explosionLocation = new Vector2(this.WorldPosition.X + (iPiece * CurrentStage.TileWidth), this.WorldPosition.Y );
-            explosion.Initialize(_explosionAnimationStrip, explosionLocation, 32, 32, 5, 150, Color.White, 1f, false, false, CurrentStage);
+            RomEffects.InitializeExplosion(explosion, _effects, true, explosionLocation, CurrentStage);
             CurrentStage.AddExplosion(explosionLocation, explosion, GameSounds.Explosion2);
 
             _secondsUntilNextExplosion = Math.Max(RomAudio.EffectSeconds(GameSounds.Explosion2), 0.5);

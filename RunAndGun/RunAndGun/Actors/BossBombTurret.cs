@@ -34,8 +34,7 @@ namespace RunAndGun.Actors
         private readonly int _column;
         private readonly int _row;
         private readonly int[] _frameGids;
-        private readonly Texture2D _bombTexture;
-        private readonly Texture2D _bombBurstTexture;
+        private readonly Texture2D _effects;
 
         private int _framesUntilChange = FirstShotFrames;
         private bool _openNext;
@@ -49,10 +48,9 @@ namespace RunAndGun.Actors
             _column = int.Parse(properties["Column"]);
             _row = int.Parse(properties["Row"]);
             _frameGids = properties["FrameGids"].Split(',').Select(int.Parse).ToArray();
-            _bombTexture = content.Load<Texture2D>("Sprites/Projectiles/redbullet_large");
-            _bombBurstTexture = content.Load<Texture2D>("Sprites/Projectiles/redbullet_explode");
+            _effects = RomEffects.Load(content, properties);
 
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion2"), position, 32, 32, 5, 150, Color.White, 1f, false, false, CurrentStage);
+            RomEffects.InitializeExplosion(ExplosionAnimation, _effects, properties["Explosion"] == "Cloud", position, CurrentStage);
             ExplosionSound = GameSounds.Explosion2;
             CollisionIsHazardous = false;
         }
@@ -98,10 +96,8 @@ namespace RunAndGun.Actors
             Vector2 origin = Center + BombOffset;
             Vector2 velocity = BombDirection * BombSpeeds[Random.Next(BombSpeeds.Length)];
 
-            var image = new Animation();
-            image.Initialize(_bombTexture, origin, 1, 0, Color.White, 1f, true, CurrentStage);
             var bomb = new Projectile();
-            bomb.Initialize(image, GameSounds.None, origin, 0, CurrentStage, 0f);
+            RomEffects.InitializeCannonball(bomb, new Animation(), _effects, origin, CurrentStage);
             bomb.Velocity = velocity;
             bomb.Gravity = BombGravity;
             bomb.ExplodeScreenY = BombExplodeScreenY;
@@ -111,9 +107,7 @@ namespace RunAndGun.Actors
 
         private void BurstBomb(Projectile bomb)
         {
-            var burst = new Animation();
-            burst.Initialize(_bombBurstTexture, bomb.WorldPosition, 7, 7, 1, 400, Color.White, 1f, false, false, CurrentStage);
-            CurrentStage.AddExplosion(bomb.WorldPosition, burst, GameSounds.None);
+            CurrentStage.AddExplosion(bomb.WorldPosition, RomEffects.CannonballBurst(_effects, bomb.WorldPosition, CurrentStage), GameSounds.None);
         }
 
         public override void Die(CVGameTime gameTime)

@@ -55,9 +55,14 @@ namespace RunAndGun.Actors
             _triggerX = position.X - AppearX;
             UpdatePosition();
 
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), position, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
+            RomEffects.InitializeExplosion(ExplosionAnimation, content, properties, position, CurrentStage);
             ExplosionSound = GameSounds.Explosion1;
             CollisionIsHazardous = false;
+        }
+
+        protected override Vector2 ExplosionPosition
+        {
+            get { return Origin - new Vector2(16, 16); }
         }
 
         private Vector2 Origin
@@ -117,7 +122,6 @@ namespace RunAndGun.Actors
             IsDead = true;
 
             Vector2 origin = Origin;
-            ExplosionAnimation.WorldPosition = origin - new Vector2(18, 18);
             CurrentStage.ActiveEnemies.Add(new PlayerItem(_content, origin, CurrentStage, _itemType, _itemSheet));
             base.Die(gameTime);
         }

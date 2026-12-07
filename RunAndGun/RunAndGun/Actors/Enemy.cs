@@ -101,9 +101,15 @@ namespace RunAndGun.Actors
             return this.BoundingBox().Intersects(CurrentStage.ScreenCoordinates());
         }
         
+        // The top left of the explosion when the enemy dies.
+        protected virtual Vector2 ExplosionPosition
+        {
+            get { return WorldPosition; }
+        }
+
         public override void Die(CVGameTime gameTime)
         {
-            CurrentStage.AddExplosion(this.WorldPosition, this.ExplosionAnimation, this.ExplosionSound);
+            CurrentStage.AddExplosion(ExplosionPosition, this.ExplosionAnimation, this.ExplosionSound);
             Active = false;
             // do nothing 
         }

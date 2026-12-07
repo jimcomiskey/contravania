@@ -43,11 +43,18 @@ namespace RunAndGun.Animations
 
         // Width of a given frame
         public int FrameWidth
-        { get { return spriteStrip.Width / frameCount; } }
+        { get { return spriteStrip.Width / (_sheetCells > 0 ? _sheetCells : frameCount); } }
 
         // Height of a given frame
         public int FrameHeight
         { get { return spriteStrip.Height; } }
+
+        // Animations over some cells of a sheet play the cells listed in _sequence out of _sheetCells equal cells.
+        private int[] _sequence;
+        private int _sheetCells;
+
+        // The point of a frame that sits on WorldPosition (the top left unless set).
+        public Vector2 Origin;
 
         // The state of the Animation
         public bool Active;
@@ -122,9 +129,21 @@ namespace RunAndGun.Animations
             Active = true;
         }
 
+        // Plays the given cells of a sheet of square cells, one after the other.
+        public void InitializeSequence(Texture2D sheet, Vector2 position, int[] cells, int frametime, bool looping, Vector2 origin, Stage stage)
+        {
+            Initialize(sheet, position, sheet.Height, sheet.Height, cells.Length, frametime, Color.White, 1f, looping, false, stage);
+            _sequence = cells;
+            _sheetCells = sheet.Width / sheet.Height;
+            Origin = origin;
+        }
+
         public Animation CreateCopy()
         {
             var a = new Animation();
+            a._sequence = _sequence;
+            a._sheetCells = _sheetCells;
+            a.Origin = Origin;
             a.Active = true;
             a.color = color;
             a.currentFrame = currentFrame;
@@ -216,7 +235,7 @@ namespace RunAndGun.Animations
                         elapsedTime = 0;
                     }
                     // Grab the correct frame in the image strip by multiplying the currentFrame index by the frame width
-                    sourceRect = new Rectangle(currentFrame * FrameWidth, 0, FrameWidth, FrameHeight);
+                    sourceRect = new Rectangle((_sequence != null ? _sequence[currentFrame] : currentFrame) * FrameWidth, 0, FrameWidth, FrameHeight);
 
 
                     // Grab the correct frame in the image strip by multiplying the currentFrame index by the frame width
@@ -224,7 +243,7 @@ namespace RunAndGun.Animations
                     //(int)Position.Y - (int)(FrameHeight * scale) / 2,
                     //(int)(FrameWidth * scale),
                     //(int)(FrameHeight * scale));
-                    destinationRect = new Rectangle((int)ScreenPosition().X, (int)ScreenPosition().Y, FrameWidth, FrameHeight);
+                    destinationRect = new Rectangle((int)(ScreenPosition().X - Origin.X), (int)(ScreenPosition().Y - Origin.Y), FrameWidth, FrameHeight);
                 }
             }
             

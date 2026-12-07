@@ -53,6 +53,9 @@ public class BossWall {
 
     public Box HitBox(int type) => CollisionBox(Read(FixedBank, PropertyAddress(type) + 1) & 0x0F);
 
+    // Bit 3 of an enemy's state byte (the first of its properties) picks the cloudy explosion instead of the ring one.
+    public bool CloudyExplosion(int type) => (Read(FixedBank, PropertyAddress(type)) & 0x08) != 0;
+
     // A bullet collision box (the low 4 bits of an enemy's score and collision byte): offsets are relative to the enemy's position.
     public Box CollisionBox(int code) {
         int box = ReadWord(FixedBank, CollisionBoxPointers + BulletBoxTable * 2) + code * 4;

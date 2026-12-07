@@ -30,7 +30,20 @@ public class SpriteSheets {
     public static readonly int[] ItemPalettes = { 1, 1, 1, 1, 1, 1, 0, 1, 2, 3, -1 };
     public const int FalconFrame = 6, FalconPalettes = 4, CapsuleFrame = 10;
 
+    // The effects strip, in cells of EffectCellSize whose center is the effect's origin: the ring explosion (the ROM's explosion
+    // type 0), the cloudy explosion (type 1; its last three frames are the cannonball burst), the regular enemy bullet and the
+    // large cannonball. Explosions draw with sprite palette 2. The bullets are small sprites, whose own palette (2) is merged
+    // with the one of the ROM's bullet_palette_tbl (1 for the regular bullet, which is the red one, palette 2, on Snow Field).
+    public const int EffectCellSize = 32, RingFrame = 0, RingFrames = 3, CloudFrame = 3, CloudFrames = 4, BulletFrame = 7, CannonballFrame = 8;
+    const int SnowFieldStage = 4;
+
+    static int[] EffectCodes(int stage) => new[] { 0x38, 0x39, 0x3A, 0x37, 0x35, 0x36, 0x37, stage == SnowFieldStage ? 0x07 : 0x1E, 0x21 };
+
+    static int[] EffectPalettes(int stage) => new[] { 2, 2, 2, 2, 2, 2, 2, stage == SnowFieldStage ? 2 : 2 | 1, 2 };
+
     // The strips use the sprite palettes of the stage they are exported for.
+    public static string EffectsFileName(int stage) => $"Sprite_Effects_{StageData.Names[stage]}.png";
+
     public static string SniperFileName(int stage, bool boss) => $"Sprite_{(boss ? "BossSniper" : "Sniper")}_{StageData.Names[stage]}.png";
 
     public static string SoldierFileName(int stage) => $"Sprite_Soldier_{StageData.Names[stage]}.png";
@@ -52,7 +65,10 @@ public class SpriteSheets {
         int pointer = SpriteTable + (code < 0x80 ? (code - 1) * 2 : SpriteTable1Offset + (code - 0x80) * 2);
         int address = Read(pointer) | (Read(pointer + 1) << 8);
         int count = Read(address++);
-        if (count == 0 || count == 0xFE) throw new InvalidDataException($"Sprite {code:X2} is not a regular sprite.");
+        if (count == 0) throw new InvalidDataException($"Sprite {code:X2} is not a regular sprite.");
+
+        // A "small" sprite is one tile that the ROM draws 8px up and 4px left of the sprite's position.
+        if (count == 0xFE) return new List<Tile> { new Tile(-8, Read(address), Read(address + 1), -4) };
 
         var tiles = new List<Tile>();
         for (int i = 0; i < count; i++) {
@@ -66,9 +82,10 @@ public class SpriteSheets {
     // Renders the sprites side by side, each in a cell, facing the way the ROM's sprite definitions draw them.
     // Palettes are the 8 (4 background, then 4 sprite) of the stage the pattern tables belong to.
     // paletteOverrides gives a sprite palette for sprites the ROM draws with one (-1 for the palettes of the tiles).
-    public Color[] RenderStrip(int[] codes, byte[] chr, byte[][] palettes, out int width, out int height, int[] paletteOverrides = null) {
-        width = CellWidth * codes.Length;
-        height = CellHeight;
+    public Color[] RenderStrip(int[] codes, byte[] chr, byte[][] palettes, out int width, out int height, int[] paletteOverrides = null,
+        int cellWidth = CellWidth, int cellHeight = CellHeight, int originX = OriginX, int originY = OriginY) {
+        width = cellWidth * codes.Length;
+        height = cellHeight;
         var pixels = new Color[width * height];
         var drawn = new bool[pixels.Length];
 
@@ -80,11 +97,11 @@ public class SpriteSheets {
                 int pattern = (tile.Index & 1) * 0x1000 + (tile.Index & 0xFE) * 16;
                 for (int row = 0; row < 16; row++) {
                     int source = pattern + (row < 8 ? row : row + 8);
-                    int y = OriginY + tile.Y + ((tile.Attribute & VerticalFlip) != 0 ? 15 - row : row);
+                    int y = originY + tile.Y + ((tile.Attribute & VerticalFlip) != 0 ? 15 - row : row);
                     for (int col = 0; col < 8; col++) {
                         int value = ((chr[source] >> (7 - col)) & 1) | (((chr[source + 8] >> (7 - col)) & 1) << 1);
-                        int x = s * CellWidth + OriginX + tile.X + ((tile.Attribute & HorizontalFlip) != 0 ? 7 - col : col);
-                        if (value == 0 || y < 0 || y >= height || x < s * CellWidth || x >= (s + 1) * CellWidth || drawn[y * width + x]) continue;
+                        int x = s * cellWidth + originX + tile.X + ((tile.Attribute & HorizontalFlip) != 0 ? 7 - col : col);
+                        if (value == 0 || y < 0 || y >= height || x < s * cellWidth || x >= (s + 1) * cellWidth || drawn[y * width + x]) continue;
                         pixels[y * width + x] = NesColors.Get(palette[value]);
                         drawn[y * width + x] = true;
                     }
@@ -110,5 +127,9 @@ public class SpriteSheets {
 
         var items = sheets.RenderStrip(ItemCodes, chr, palettes, out int itemWidth, out int itemHeight, ItemPalettes);
         PngWriter.Save(Path.Combine(outDir, ItemFileName(stage)), items, itemWidth, itemHeight, 1);
+
+        var effects = sheets.RenderStrip(EffectCodes(stage), chr, palettes, out int effectWidth, out int effectHeight, EffectPalettes(stage),
+            EffectCellSize, EffectCellSize, EffectCellSize / 2, EffectCellSize / 2);
+        PngWriter.Save(Path.Combine(outDir, EffectsFileName(stage)), effects, effectWidth, effectHeight, 1);
     }
 }

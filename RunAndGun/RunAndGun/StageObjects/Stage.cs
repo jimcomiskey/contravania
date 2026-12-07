@@ -333,7 +333,7 @@ namespace RunAndGun
                         break;
                     case "Sniper":
                         int.TryParse(tmxObject.Properties.GetValueOrDefault("RomAttribute"), out int sniperAttribute);
-                        e = new Actors.Sniper(content, enemyLocation, this, tmxObject.Type, sniperAttribute, tmxObject.Properties["SpriteSheet"]);
+                        e = new Actors.Sniper(content, enemyLocation, this, tmxObject.Type, sniperAttribute, tmxObject.Properties);
                         break;
                     case "Turret":
                         int.TryParse(tmxObject.Properties.GetValueOrDefault("RomAttribute"), out int turretAttribute);
@@ -377,7 +377,7 @@ namespace RunAndGun
                         {
                             int sections = tmxObject.Properties.ContainsKey("BridgeSections") ? int.Parse(tmxObject.Properties["BridgeSections"]) : 4;
                             int blankGid = tmxObject.Properties.ContainsKey("BlankGid") ? int.Parse(tmxObject.Properties["BlankGid"]) : 0;
-                            ((StageBridge)s).InitializeBridge(content, new Point(tmxObject.X, tmxObject.Y), sections, blankGid);
+                            ((StageBridge)s).InitializeBridge(content, new Point(tmxObject.X, tmxObject.Y), sections, blankGid, tmxObject.Properties);
                         }
                         s.Height = tmxObject.Height;
                         s.Width = tmxObject.Width;

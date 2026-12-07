@@ -80,10 +80,10 @@ namespace RunAndGun.Actors
             _crouchesToFire = (romAttribute & FireAttributes) >= CrouchFireAttributes;
             _startDelay = StartDelays[(romAttribute >> StartDelayShift) & 3];
 
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), position, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
+            RomEffects.InitializeExplosion(ExplosionAnimation, content, properties, position, CurrentStage);
             ExplosionSound = GameSounds.Explosion1;
 
-            _gun = new EnemyGun(this, content.Load<Texture2D>("Sprites/Projectiles/basicbullet"));
+            _gun = new EnemyGun(this, RomEffects.Load(content, properties));
         }
 
         private Vector2 Origin
@@ -247,10 +247,9 @@ namespace RunAndGun.Actors
             return CurrentStage.getTilePlatformBoundsByGridPosition(column, row).Any(platform => probe.Intersects(platform.PlatformBounds));
         }
 
-        public override void Die(CVGameTime gameTime)
+        protected override Vector2 ExplosionPosition
         {
-            ExplosionAnimation.WorldPosition = Origin - new Vector2(18, 18);
-            base.Die(gameTime);
+            get { return Origin - new Vector2(16, 16); }
         }
 
         protected override void UpdateAnimations(CVGameTime gameTime)
