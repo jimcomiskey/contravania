@@ -14,8 +14,6 @@ namespace RunAndGun
         // different GID layers being managed by the tile
         public int BackgroundGID = 0;
         public int MetaGID = 0;
-        public int DestructionLayer1GID = 0;
-        public int DestructionLayer2GID = 0;
         public string PortalID;
 
         public enum TileStatus { Active, BeingDestroyed, Destroyed}

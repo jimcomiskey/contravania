@@ -32,9 +32,6 @@ namespace RunAndGun
         public List<StageTile> StageTiles = new List<StageTile>();
         private List<Texture2D> _backgroundTileSource = new List<Texture2D>();
 
-        private Texture2D _destroyedTileSource;
-        private int _destroyedTileSourceBaseGID;
-
         private int _tileSourceCurrentFrame = 0;
         private int _elapsedTime;
         private int _frameTime = 180;
@@ -151,8 +148,6 @@ namespace RunAndGun
                 // Contra stages are generated from the player's own ROM.
                 if (!RomData.TryGetStageTmxPath(stageid, out string tmxFile))
                     throw new InvalidOperationException("Contra stage '" + stageid + "' needs data generated from your Contra (USA) ROM. Restart the game and select the ROM when asked.");
-                _destroyedTileSource = worldcontent.Load<Texture2D>("StageData/boss1paneldestroyed");
-                
                 //explosionTexture = content.Load<Texture2D>("Sprites/Explosion1");
                 //explosionSound = content.Load<SoundEffect>("Sounds/Explosion1");
 
@@ -164,8 +159,6 @@ namespace RunAndGun
                 {
                     Trace.TraceInformation("Tmx file located: {0}", tmxFile);
                     tmx = new TiledSharp.TmxMap(tmxFile);
-                    // The ROM-derived map has no destroyed-panel tileset (those are boss artwork).
-                    _destroyedTileSourceBaseGID = tmx.Tilesets.Contains("boss1paneldestroyed") ? tmx.Tilesets["boss1paneldestroyed"].FirstGid : 0;
                     using (FileStream tilesetStream = File.OpenRead(tmx.Tilesets[0].Image.Source))
                     {
                         _backgroundTileSource.Add(Texture2D.FromStream(game.GraphicsDevice, tilesetStream));
@@ -248,12 +241,6 @@ namespace RunAndGun
                 st.X = tmx.Layers[0].Tiles[i].X;
                 st.Y = tmx.Layers[0].Tiles[i].Y;
                 st.BackgroundGID = tmx.Layers["Background"].Tiles[i].Gid;
-                if (Game.CurrentGame == Game.GameType.Contra)
-                {
-                    st.DestructionLayer1GID = tmx.Layers["Destruction1"].Tiles[i].Gid;
-                    //st.DestructionLayer1GID = tmx.Layers["Destruction2"].Tiles[i].Gid;
-                }
-                
                 st.MetaGID = tmx.Layers["Meta"].Tiles[i].Gid;
                 st.Status = StageTile.TileStatus.Active;
                 
@@ -351,9 +338,6 @@ namespace RunAndGun
                     case "Turret":
                         e = new Actors.Turret(content, enemyLocation, this, tmxObject.Type);
                         break;
-                    case "Level1BossPanel":
-                        e = new Actors.Level1BossPanel(content, enemyLocation, this, tmxObject.Type);
-                        break;
                     case "BossBombTurret":
                         e = new Actors.BossBombTurret(content, enemyLocation, this, tmxObject.Type, tmxObject.Properties);
                         break;
@@ -365,10 +349,6 @@ namespace RunAndGun
                         break;
                     case "Cannon":
                         e = new Actors.Cannon(content, enemyLocation, this, tmxObject.Type);
-                        break;
-                    case "Level1BossBomberLeft":
-                    case "Level1BossBomberRight":
-                        e = new Actors.Level1BossBomber(content, enemyLocation, this, tmxObject.Type);
                         break;
                     default:
                         throw new Exception("Unexpected enemy type encountered: " + tmxObject.Type);
@@ -756,7 +736,7 @@ namespace RunAndGun
                 {
                     int x, y;
 
-                    if ((t.Status == StageTile.TileStatus.Active || t.DestructionLayer1GID == 0) && t.BackgroundGID > 0)
+                    if (t.BackgroundGID > 0)
                     {
                         x = (((int)(t.BackgroundGID) - 1) * TileWidth) % _backgroundTileSource[0].Width;
                         y = ((((int)(t.BackgroundGID) - 1) * TileWidth) / _backgroundTileSource[0].Width) * TileHeight;
@@ -773,8 +753,6 @@ namespace RunAndGun
                 if (s.VisibleRectangle().Intersects(this.ScreenCoordinates()))
                     s.Draw(spriteBatch);
             }
-
-            DrawDestroyedTiles(spriteBatch, cameraPosition);
 
             if (Game.LaunchParameters.ContainsKey("DebugCollision") && Game.LaunchParameters["DebugCollision"] == "true")
             {
@@ -851,22 +829,6 @@ namespace RunAndGun
                 // Outline so adjacent tiles can be told apart.
                 spriteBatch.Draw(_debugPixel, new Rectangle(area.X, area.Y, area.Width, 1), color);
                 spriteBatch.Draw(_debugPixel, new Rectangle(area.X, area.Y, 1, area.Height), color);
-            }
-        }
-
-        private void DrawDestroyedTiles(SpriteBatch spriteBatch, Vector2 cameraPosition)
-        {
-            int cameraTileIndex = (int)Math.Floor(cameraPosition.X / TileWidth);
-
-            foreach (StageTile tile in StageTiles)
-            {
-                if (tile.Status != StageTile.TileStatus.Destroyed || tile.DestructionLayer1GID == 0 || tile.X < cameraTileIndex || tile.X > cameraTileIndex + _screenTileWidth)
-                    continue;
-
-                int sourceX = (((int)tile.DestructionLayer1GID - _destroyedTileSourceBaseGID) * TileWidth) % _destroyedTileSource.Width;
-                int sourceY = ((((int)tile.DestructionLayer1GID - _destroyedTileSourceBaseGID) * TileWidth) / _destroyedTileSource.Width) * TileHeight;
-                float drawX = (tile.X * TileWidth) - cameraPosition.X;
-                spriteBatch.Draw(_destroyedTileSource, new Vector2(drawX, tile.Y * TileHeight), new Rectangle(sourceX, sourceY, TileWidth, TileHeight), Color.White);
             }
         }
 
