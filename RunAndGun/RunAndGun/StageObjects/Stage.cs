@@ -329,7 +329,7 @@ namespace RunAndGun
                         e = new Actors.FootSoldier(content, enemyLocation, this, tmxObject.Type);
                         break;
                     case "Panel":
-                        e = new Actors.Panel(content, enemyLocation, this, tmxObject.Properties["ItemType"]);
+                        e = new Actors.Panel(content, enemyLocation, this, tmxObject.Properties);
                         break;
                     case "Sniper":
                         int.TryParse(tmxObject.Properties.GetValueOrDefault("RomAttribute"), out int sniperAttribute);

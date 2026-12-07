@@ -361,18 +361,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/Projectiles/redbullet_medium_animated.png
 
-#begin Sprites/Enemies/Panel.png
-/importer:TextureImporter
-/processor:TextureProcessor
-/processorParam:ColorKeyColor=255,0,255,255
-/processorParam:ColorKeyEnabled=True
-/processorParam:GenerateMipmaps=False
-/processorParam:PremultiplyAlpha=True
-/processorParam:ResizeToPowerOfTwo=False
-/processorParam:MakeSquare=False
-/processorParam:TextureFormat=Color
-/build:Sprites/Enemies/Panel.png
-
 #begin Sprites/Enemies/cannon.png
 /importer:TextureImporter
 /processor:TextureProcessor

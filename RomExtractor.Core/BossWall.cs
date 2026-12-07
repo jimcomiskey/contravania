@@ -9,10 +9,12 @@ namespace RomExtractor.Core;
 
 public class BossWall {
     public const int BombTurretType = 0x10, PlatedDoorType = 0x11;
-    // The turret and tunnel super-tiles are entries of level 1's nametable update super-tiles, which follow its regular ones.
-    public const int UpdateSuperTileBase = 0x3B;
+    public const int WeaponBoxType = 2;
 
     const int FixedBank = 7;
+    // Pointer table with the super-tile and palette update data of each level (2 pointers per level), and the weapon box's
+    // destroyed super-tile table (2 per level, picked by bit 3 of the box's attribute).
+    const int NametableUpdatePointers = 0x86D3, WeaponBoxDestroyedTiles = 0x82F5;
     const int EnemyPropPointers = 0xEE8D, CollisionBoxPointers = 0xE4E8, BulletBoxTable = 4;
     const int TurretSupertiles = 0x8BB9, TunnelOffsets = 0x8C31, TunnelSupertiles = 0x8C42, TunnelCollision = 0x8C4A;
     const int TunnelPieceCount = 8;
@@ -32,6 +34,11 @@ public class BossWall {
 
     byte Read(int bank, int addr) => prg[bank * 0x4000 + (addr & 0x3FFF)];
     int ReadWord(int bank, int addr) => Read(bank, addr) | (Read(bank, addr + 1) << 8);
+
+    // A level's nametable update super-tiles (used for the turrets, tunnel, weapon boxes, ...) follow its regular super-tiles.
+    public int UpdateSuperTileBase(StageLayout.Stage stage) => (ReadWord(FixedBank, NametableUpdatePointers + stage.Number * 4) - stage.TileDefs) / 16;
+
+    public int WeaponBoxDestroyedTile(int stageNumber, int attribute) => Read(0, WeaponBoxDestroyedTiles + stageNumber * 2 + ((attribute & 8) != 0 ? 1 : 0));
 
     int PropertyAddress(int type) => ReadWord(FixedBank, EnemyPropPointers) + type * 4;
 

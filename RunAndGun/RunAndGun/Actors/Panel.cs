@@ -1,180 +1,172 @@
-﻿using Microsoft.Xna.Framework.Graphics;
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
+using Microsoft.Xna.Framework.Graphics;
 using RunAndGun.Animations;
-using Microsoft.Xna.Framework.Audio;
 using RunAndGun.GameObjects;
 
 namespace RunAndGun.Actors
 {
+    /// <summary>
+    /// The weapon box (the ROM's pill box sensor). It is part of the background: the ROM redraws its super-tile to open and
+    /// close it and, once shot, to show the level's destroyed tile, so this actor only swaps the stage tile and drops the weapon.
+    /// Delays (in 60Hz frames) come from the ROM's weapon_box routines.
+    /// </summary>
     class Panel : Enemy
     {
-        List<PlayerSpriteCollection> spritecollectionlist;
+        private enum Routine { Waiting, Animating }
 
-        private int _elapsedGlowTime;
-        private const int FrameGlowTime = 100;
-        private bool _glowAnimatingforward;
-        private int _currentGlowFrame;
+        private const double Frame = 1000.0 / 60;
+        private const int ActivateScreenX = 0xF0, ShutDownScreenX = 0x18;
+        private const int InitialDelay = 0x20, FrameDelay = 8, RestDelay = 0x40;
+        // The ROM gives the box 1 HP while it is open, and an HP no bullet can take off while it is closed.
+        private const int OpenHealth = 1;
 
-        private int _elapsedOpenCloseTime;
-        private const int FrameOpenCloseTime = 1100;
-        private const int FrameOpenCloseAnimationTime = 300;
-        private int _currentOpenCloseFrame;
-        private bool _opening;
+        // FrameGids: closed, partially open, open and destroyed.
+        private const int ClosedFrame = 0, OpenFrame = 2, DestroyedFrame = 3;
 
-        private string _itemType;
+        private readonly ContentManager _contentManager;
+        private readonly string _itemType;
+        private readonly int _hitBoxWidth;
+        private readonly int _hitBoxHeight;
+        private readonly int _column;
+        private readonly int _row;
+        private readonly int[] _frameGids;
 
-        private ContentManager _contentManager;
+        private Routine _routine = Routine.Waiting;
+        private double _elapsed;
+        private int _delay = InitialDelay;
+        private int _frame = 1;
+        private bool _open;
 
-        public Panel(ContentManager content, Vector2 position, Stage stage, string itemType) 
+        public Panel(ContentManager content, Vector2 position, Stage stage, IDictionary<string, string> properties)
             : base(content, position, stage, "Panel")
         {
             _contentManager = content;
-            _health = 1;
-            _currentGlowFrame = 0;
-            _glowAnimatingforward = true;
+            _itemType = properties["ItemType"];
+            _hitBoxWidth = int.Parse(properties["HitWidth"]);
+            _hitBoxHeight = int.Parse(properties["HitHeight"]);
+            _column = int.Parse(properties["Column"]);
+            _row = int.Parse(properties["Row"]);
+            _frameGids = properties["FrameGids"].Split(',').Select(int.Parse).ToArray();
+            _health = OpenHealth * Projectile.DefaultDamage;
+
+            VulnerableToBullets = false;
             CollisionIsHazardous = false;
 
-            PlayerSpriteCollection spritecollection;
-            Texture2D turrettileset;
-
-            spritecollectionlist = new List<PlayerSpriteCollection>();
-            turrettileset = content.Load<Texture2D>("Sprites/Enemies/Panel");
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion2"), WorldPosition, 5, 150, Color.White, 1f, false, this.CurrentStage);
+            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion2"), position, 32, 32, 5, 150, Color.White, 1f, false, false, CurrentStage);
             ExplosionSound = GameSounds.Explosion2;
-
-            spritecollection = new PlayerSpriteCollection();
-            spritecollection.Initialize(SwapColor(turrettileset, new Color(192, 32, 0), new Color(184, 28, 12)), position, 3, Color.White, 1f);
-            spritecollectionlist.Add(spritecollection);
-
-            spritecollection = new PlayerSpriteCollection();
-            spritecollection.Initialize(SwapColor(turrettileset, new Color(192, 32, 0), new Color(228, 68, 52)), position, 3, Color.White, 1f);
-            spritecollectionlist.Add(spritecollection);
-
-            spritecollection = new PlayerSpriteCollection();
-            spritecollection.Initialize(turrettileset, position, 3, Color.White, 1f);
-            spritecollectionlist.Add(spritecollection);
-
-            _elapsedOpenCloseTime = FrameOpenCloseTime;
-
-            _itemType = itemType;
         }
+
+        // The center of the 32x32 super-tile the box is drawn in.
+        private Vector2 BoxCenter
+        {
+            get { return new Vector2(_column * CurrentStage.TileWidth + CurrentStage.TileWidth / 2, _row * CurrentStage.TileHeight + CurrentStage.TileHeight / 2); }
+        }
+
+        private float ScreenX
+        {
+            get { return BoxCenter.X - CurrentStage.CameraPosition.X; }
+        }
+
         public override Rectangle BoundingBox(Vector2 proposedPosition)
         {
-            int iBoundingBoxTopOffset;
-            int iBoundingBoxBottomOffset;
-            int iBoundingBoxLeftOffset;
-            int iBoundingBoxRightOffset;
-
-            iBoundingBoxTopOffset = 7;
-            iBoundingBoxBottomOffset = 7;
-            iBoundingBoxLeftOffset = 7;
-            iBoundingBoxRightOffset = 7;
-
             EnemyMoveSpeed = 0.0f;
-
-            return new Rectangle((int)proposedPosition.X + iBoundingBoxLeftOffset, (int)proposedPosition.Y + iBoundingBoxTopOffset, spritecollectionlist[0].FrameWidth - iBoundingBoxRightOffset - iBoundingBoxLeftOffset, spritecollectionlist[0].FrameHeight - iBoundingBoxBottomOffset - iBoundingBoxTopOffset);
+            return new Rectangle((int)proposedPosition.X, (int)proposedPosition.Y, _hitBoxWidth, _hitBoxHeight);
         }
-        
-        public override void Move(CVGameTime gameTime)
-        {
-            _elapsedOpenCloseTime += gameTime.ElapsedGameTime.Milliseconds;
 
-            if (_elapsedOpenCloseTime > FrameOpenCloseTime && (_currentOpenCloseFrame == 0 || _currentOpenCloseFrame == 2))
-            {
-                _elapsedOpenCloseTime -= FrameOpenCloseTime;
-                _currentOpenCloseFrame = 1;
-                _opening = !_opening;                
-            }            
-            else if (_elapsedOpenCloseTime > FrameOpenCloseAnimationTime && _currentOpenCloseFrame == 1)
-            {
-                _elapsedOpenCloseTime -= FrameOpenCloseAnimationTime;
-                _currentOpenCloseFrame += (_opening ? 1 : -1);
-            }
-
-            BulletProof = _currentOpenCloseFrame > 0 ? false : true;            
-            
-        }
         public override void ApplyPhysics(CVGameTime gameTime)
         {
-            // do nothing - Panel is anchored to the stage
-        }
-        public override void Die(CVGameTime gameTime)
-        {
-            RomAudio.PlayEffect(ExplosionSound);
-            var item = new PlayerItem(_contentManager, WorldPosition, CurrentStage, _itemType);
-            CurrentStage.ActiveEnemies.Add(item);
-
-            base.Die(gameTime);
-        }
-        public override void Draw(SpriteBatch spriteBatch)
-        {
-            spritecollectionlist[_currentGlowFrame].Draw(spriteBatch, this.direction, 1f, _currentOpenCloseFrame);
-            base.Draw(spriteBatch);
         }
 
         protected override void UpdateAnimations(CVGameTime gameTime)
         {
-            _elapsedGlowTime += (int)gameTime.ElapsedGameTime.TotalMilliseconds;
-
-            if (_elapsedGlowTime > FrameGlowTime)
-            {
-                // Move to the next frame
-                if (_glowAnimatingforward)
-                {
-                    _currentGlowFrame++;
-                    if (_currentGlowFrame == spritecollectionlist.Count)
-                    {
-                        _currentGlowFrame = spritecollectionlist.Count - 1;
-                        _glowAnimatingforward = false;
-
-                    }
-                }
-                else
-                {
-                    _currentGlowFrame--;
-                    if (_currentGlowFrame == 0)
-                    {
-
-                        _glowAnimatingforward = true;
-
-                        _currentGlowFrame = 0;
-
-                    }
-                }
-
-                // Reset the elapsed time to zero
-                _elapsedGlowTime = 0;
-            }
-
-            foreach (PlayerSpriteCollection psc in spritecollectionlist)
-                psc.ScreenPosition = ScreenPosition;
         }
 
-        private Texture2D SwapColor(Texture2D thisTexture, Color searchColor, Color replaceColor)
+        public override void Move(CVGameTime gameTime)
         {
-            Texture2D newTexture = new Texture2D(thisTexture.GraphicsDevice, thisTexture.Width, thisTexture.Height);
+            if (IsDead)
+                return;
 
-            Color[] data = new Color[thisTexture.Width * thisTexture.Height];
-            thisTexture.GetData(data);
-
-            for (int i = 0; i < data.Length; i++)
+            _elapsed += gameTime.ElapsedGameTime.TotalMilliseconds;
+            while (_elapsed >= Frame && !IsDead && Active)
             {
-                if (data[i].Equals(searchColor))
-                {
-                    data[i].A = replaceColor.A;
-                    data[i].R = replaceColor.R;
-                    data[i].G = replaceColor.G;
-                    data[i].B = replaceColor.B;
-                }
+                _elapsed -= Frame;
+                Tick();
             }
-            newTexture.SetData(data);
-            return newTexture;
+        }
 
+        private void Draw(int frame)
+        {
+            CurrentStage.ReplaceTile(_column, _row, _frameGids[frame]);
+        }
+
+        // One 60Hz frame of weapon_box_routine_01 and weapon_box_routine_02.
+        private void Tick()
+        {
+            if (_routine == Routine.Waiting && ScreenX >= ActivateScreenX)
+                return;
+
+            // The ROM closes the box and removes it once it has scrolled close to the left of the screen.
+            if (ScreenX < ShutDownScreenX)
+            {
+                Draw(ClosedFrame);
+                Active = false;
+                return;
+            }
+
+            if (--_delay != 0)
+                return;
+
+            if (_routine == Routine.Waiting)
+            {
+                _delay = FrameDelay;
+                _routine = Routine.Animating;
+                return;
+            }
+
+            _delay = FrameDelay;
+            Draw(_frame);
+            if (!_open)
+            {
+                if (_frame < OpenFrame)
+                {
+                    _frame++;
+                    return;
+                }
+
+                _frame--;
+                _open = true;
+                VulnerableToBullets = true;
+            }
+            else
+            {
+                if (_frame != ClosedFrame)
+                {
+                    _frame--;
+                    return;
+                }
+
+                _frame++;
+                _open = false;
+                VulnerableToBullets = false;
+            }
+
+            _delay = RestDelay;
+            _routine = Routine.Waiting;
+        }
+
+        public override void Die(CVGameTime gameTime)
+        {
+            if (IsDead)
+                return;
+
+            IsDead = true;
+            Active = false;
+            Draw(DestroyedFrame);
+            CurrentStage.AddExplosion(BoxCenter - new Vector2(16, 16), ExplosionAnimation.CreateCopy(), ExplosionSound);
+            CurrentStage.ActiveEnemies.Add(new PlayerItem(_contentManager, BoxCenter - new Vector2(16, 16), CurrentStage, _itemType));
         }
     }
 }

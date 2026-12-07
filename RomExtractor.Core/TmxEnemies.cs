@@ -12,7 +12,6 @@ public static class TmxEnemies {
     }
 
     static readonly Dictionary<int, Actor> Actors = new() {
-        [2] = new("Panel", 32, 32),
         [3] = new("Capsule", 24, 14),
         [5] = new("FootSoldier", 32, 48),
         [6] = new("Sniper", 24, 40),
@@ -37,6 +36,10 @@ public static class TmxEnemies {
     // background) of the level's nametable update super-tiles (rotating_gun_routine_02, _03 and _06).
     const int RotatingGunType = 4;
     const int GunClosedTile = 3, GunOpeningTile = 4, GunFirstAimTile = 5, GunDestroyedTile = 0x16, AimDirections = 12;
+
+    // The weapon box (pill box sensor) is background too: weapon_box_supertile_tbl draws entry #$00 (closed), #$01 (partially open)
+    // and #$02 (open), and weapon_box_routine_04 draws the level's destroyed tile when it is shot.
+    const int WeaponBoxClosedTile = 0, WeaponBoxPartiallyOpenTile = 1, WeaponBoxOpenTile = 2;
 
     // Contravania only has artwork for three weapon pickups, so the other ROM weapons map to the closest one.
     // The real ROM weapon is kept in the RomWeapon property.
@@ -78,6 +81,7 @@ public static class TmxEnemies {
             [BossWall.BombTurretType] = BossActor("BossBombTurret", bossWall.HitBox(BossWall.BombTurretType)),
             [BossWall.PlatedDoorType] = BossActor("BossDoor", bossWall.HitBox(BossWall.PlatedDoorType)),
             [RotatingGunType] = BossActor("Turret", bossWall.HitBox(RotatingGunType)),
+            [BossWall.WeaponBoxType] = BossActor("Panel", bossWall.HitBox(BossWall.WeaponBoxType)),
         };
 
         var tilesets = new System.Text.StringBuilder();
@@ -97,7 +101,8 @@ public static class TmxEnemies {
         var unmapped = new System.Text.StringBuilder();
         int id = 1;
         int altFirstColumn = stage.AltGraphicsScreen * stage.Columns;
-        int UpdateTileGid(int updateTile, int col) => BossWall.UpdateSuperTileBase + updateTile + 1 + (col >= altFirstColumn ? altTileOffset : 0);
+        int updateBase = bossWall.UpdateSuperTileBase(stage);
+        int UpdateTileGid(int updateTile, int col) => updateBase + updateTile + 1 + (col >= altFirstColumn ? altTileOffset : 0);
         // The ROM redraws the super-tile containing (x - 12, y - 12); the jungle-background turret is drawn 8px to the left of its position.
         int SuperTile(int romPosition) => (romPosition - 12) / 32;
 
@@ -118,6 +123,15 @@ public static class TmxEnemies {
             return $"<property name=\"Column\" value=\"{col}\"/><property name=\"Row\" value=\"{row}\"/><property name=\"FrameGids\" value=\"{frames}\"/>";
         }
 
+        // FrameGids are the closed, partially open and open weapon box and the destroyed one.
+        string WeaponBoxProperties(EnemySpawns.Spawn s) {
+            int col = SuperTile(s.X), row = SuperTile(s.Y);
+            var tiles = new[] { WeaponBoxClosedTile, WeaponBoxPartiallyOpenTile, WeaponBoxOpenTile, bossWall.WeaponBoxDestroyedTile(stageNumber, s.Attribute) };
+            string frames = string.Join(",", tiles.Select(t => UpdateTileGid(t, col)));
+            return $"<property name=\"Column\" value=\"{col}\"/><property name=\"Row\" value=\"{row}\"/><property name=\"FrameGids\" value=\"{frames}\"/>" +
+                $"<property name=\"ItemType\" value=\"{ItemType(s.Attribute)}\"/><property name=\"RomWeapon\" value=\"{EnemySpawns.WeaponNames[s.Attribute & 7]}\"/>";
+        }
+
         // Each piece is "column,row,gid,collision,explosionX,explosionY", in the order the ROM draws them.
         string TunnelProperties(EnemySpawns.Spawn s) {
             var pieces = bossWall.Tunnel().Select(p => {
@@ -131,7 +145,7 @@ public static class TmxEnemies {
                 string romName = EnemySpawns.TypeName(stageNumber, s.Type);
                 string romProps = $"<property name=\"RomType\" value=\"{s.Type:X2}\"/><property name=\"RomName\" value=\"{romName}\"/><property name=\"RomAttribute\" value=\"{s.Attribute}\"/>";
                 if (Actors.TryGetValue(s.Type, out var actor)) {
-                    string item = s.Type is 2 or 3 ? $"<property name=\"ItemType\" value=\"{ItemType(s.Attribute)}\"/><property name=\"RomWeapon\" value=\"{EnemySpawns.WeaponNames[s.Attribute & 7]}\"/>" : "";
+                    string item = s.Type == 3 ? $"<property name=\"ItemType\" value=\"{ItemType(s.Attribute)}\"/><property name=\"RomWeapon\" value=\"{EnemySpawns.WeaponNames[s.Attribute & 7]}\"/>" : "";
                     int objectX = actor.X(s.X), objectY = actor.Y(s.Y);
                     if (s.Type == SniperType) {
                         var (offsetX, offsetY) = SniperOffset(s.Attribute);
@@ -142,10 +156,11 @@ public static class TmxEnemies {
                     waiting.AppendLine($"  <object id=\"{id++}\" type=\"{actor.Name}\" gid=\"{gids[actor.Name]}\" x=\"{objectX}\" y=\"{objectY}\" width=\"{actor.Width}\" height=\"{actor.Height}\">");
                     waiting.AppendLine($"   <properties>{item}{romProps}</properties>");
                     waiting.AppendLine("  </object>");
-                } else if (stageNumber == 0 && bossActors.TryGetValue(s.Type, out var boss)) {
+                } else if ((stageNumber == 0 || s.Type == BossWall.WeaponBoxType) && bossActors.TryGetValue(s.Type, out var boss)) {
                     string bossProps = $"<property name=\"Health\" value=\"{bossWall.Health(s.Type)}\"/><property name=\"HitWidth\" value=\"{boss.Width}\"/><property name=\"HitHeight\" value=\"{boss.Height}\"/>" + s.Type switch {
                         BossWall.BombTurretType => TurretProperties(s),
                         RotatingGunType => RotatingGunProperties(s),
+                        BossWall.WeaponBoxType => WeaponBoxProperties(s),
                         _ => TunnelProperties(s)
                     };
                     waiting.AppendLine($"  <object id=\"{id++}\" type=\"{boss.Name}\" gid=\"{gids[boss.Name]}\" x=\"{boss.X(s.X)}\" y=\"{boss.Y(s.Y)}\" width=\"{boss.Width}\" height=\"{boss.Height}\">");
