@@ -11,8 +11,12 @@ public static class TmxEnemies {
         public int Y(int romY) => romY + Bottom;
     }
 
+    // The flying capsule (flying_capsule_routine_00) ignores its spawn X: it appears at screen X #$10 when the scroll reaches the trigger,
+    // which is #$E0 left of the spawn X. Its object is placed at that origin, with the top left of the object on the ROM's position.
+    const int CapsuleType = 3, CapsuleAppearOffset = -0xE0, CapsuleHeight = 14;
+
     static readonly Dictionary<int, Actor> Actors = new() {
-        [3] = new("Capsule", 24, 14),
+        [CapsuleType] = new("Capsule", 24, CapsuleHeight, CapsuleAppearOffset, CapsuleHeight),
         [5] = new("FootSoldier", 32, 48, null, 16),
         [6] = new("Sniper", 24, 40),
     };
@@ -45,11 +49,9 @@ public static class TmxEnemies {
     // and #$02 (open), and weapon_box_routine_04 draws the level's destroyed tile when it is shot.
     const int WeaponBoxClosedTile = 0, WeaponBoxPartiallyOpenTile = 1, WeaponBoxOpenTile = 2;
 
-    // Contravania only has artwork for three weapon pickups, so the other ROM weapons map to the closest one.
-    // The real ROM weapon is kept in the RomWeapon property.
-    static string ItemType(int attribute) => (attribute & 7) switch {
-        0 => "RapidGun", 1 => "MachineGun", _ => "SpreadGun"
-    };
+    // Capsules and weapon boxes carry the weapon they drop (the ROM's names), and the sprite strip the dropped item is drawn from.
+    static string ItemProperties(int attribute, int stageNumber) =>
+        $"<property name=\"ItemType\" value=\"{EnemySpawns.WeaponNames[attribute & 7]}\"/><property name=\"ItemSheet\" value=\"{SpriteSheets.ItemFileName(stageNumber)}\"/>";
 
     // The bridge routine loops over 4 sections (exploding_bridge_routine_04 stops at section #$04) and, when a section is gone,
     // draws entry #$19 of the level's nametable update super-tiles, which follow the #$3B regular super-tiles of level 1.
@@ -134,7 +136,7 @@ public static class TmxEnemies {
             var tiles = new[] { WeaponBoxClosedTile, WeaponBoxPartiallyOpenTile, WeaponBoxOpenTile, bossWall.WeaponBoxDestroyedTile(stageNumber, s.Attribute) };
             string frames = string.Join(",", tiles.Select(t => UpdateTileGid(t, col)));
             return $"<property name=\"Column\" value=\"{col}\"/><property name=\"Row\" value=\"{row}\"/><property name=\"FrameGids\" value=\"{frames}\"/>" +
-                $"<property name=\"ItemType\" value=\"{ItemType(s.Attribute)}\"/><property name=\"RomWeapon\" value=\"{EnemySpawns.WeaponNames[s.Attribute & 7]}\"/>";
+                ItemProperties(s.Attribute, stageNumber);
         }
 
         // The red turret (the Cannon) rises out of the background and aims in 3 directions between left and up left. FrameGids are its
@@ -162,7 +164,9 @@ public static class TmxEnemies {
                 string romName = EnemySpawns.TypeName(stageNumber, s.Type);
                 string romProps = $"<property name=\"RomType\" value=\"{s.Type:X2}\"/><property name=\"RomName\" value=\"{romName}\"/><property name=\"RomAttribute\" value=\"{s.Attribute}\"/>";
                 if (Actors.TryGetValue(s.Type, out var actor)) {
-                    string item = s.Type == 3 ? $"<property name=\"ItemType\" value=\"{ItemType(s.Attribute)}\"/><property name=\"RomWeapon\" value=\"{EnemySpawns.WeaponNames[s.Attribute & 7]}\"/>" : "";
+                    string item = s.Type == CapsuleType
+                        ? ItemProperties(s.Attribute, stageNumber) + $"<property name=\"Health\" value=\"{bossWall.Health(CapsuleType)}\"/><property name=\"HitBox\" value=\"{BoxValue(bossWall.HitBox(CapsuleType))}\"/>"
+                        : "";
                     int objectX = actor.X(s.X), objectY = actor.Y(s.Y);
                     if (s.Type == SniperType) {
                         var (offsetX, offsetY) = SniperOffset(s.Attribute);

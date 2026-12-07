@@ -86,13 +86,6 @@ namespace RunAndGun.Actors
             _gun = new EnemyGun(this, content.Load<Texture2D>("Sprites/Projectiles/basicbullet"));
         }
 
-        // Boxes are exported as "left,top,width,height" relative to the soldier's origin.
-        private static Rectangle ParseBox(string value)
-        {
-            int[] v = value.Split(',').Select(int.Parse).ToArray();
-            return new Rectangle(v[0], v[1], v[2], v[3]);
-        }
-
         private Vector2 Origin
         {
             get { return WorldPosition + SpriteOrigin; }

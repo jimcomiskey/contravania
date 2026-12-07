@@ -346,7 +346,7 @@ namespace RunAndGun
                         e = new Actors.BossDoor(content, enemyLocation, this, tmxObject.Type, tmxObject.Properties);
                         break;
                     case "Capsule":
-                        e = new Actors.Capsule(content, enemyLocation, this, tmxObject.Properties["ItemType"]);
+                        e = new Actors.Capsule(content, enemyLocation, this, tmxObject.Properties);
                         break;
                     case "Cannon":
                         e = new Actors.Cannon(content, enemyLocation, this, tmxObject.Type, tmxObject.Properties);

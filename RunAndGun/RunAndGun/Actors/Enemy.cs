@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using RunAndGun.GameObjects;
@@ -32,6 +33,13 @@ namespace RunAndGun.Actors
         public bool VulnerableToBullets;
         public bool BulletProof;
         public bool IsDead;
+
+        // Boxes are exported as "left,top,width,height" relative to the actor's sprite origin.
+        protected static Rectangle ParseBox(string value)
+        {
+            int[] v = value.Split(',').Select(int.Parse).ToArray();
+            return new Rectangle(v[0], v[1], v[2], v[3]);
+        }
 
         public Enemy(ContentManager content, Vector2 position, Stage stage, string enemytype)
         {

@@ -23,10 +23,19 @@ public class SpriteSheets {
     // crouched, a water splash, a puddle, jumping and shot.
     public static readonly int[] SoldierCodes = { 0x3B, 0x3C, 0x3D, 0x3F, 0x3C, 0x3E, 0x40, 0x26, 0x73, 0x18, 0x28, 0x27 };
 
+    // The item strip: the weapon items in the order of the ROM's weapons (rapid, machine, flame, spread, laser, barrier), the
+    // falcon in each of the four sprite palettes it flashes through, and the flying capsule. Weapon items draw with sprite
+    // palette 1 instead of the palettes of their tiles.
+    public static readonly int[] ItemCodes = { 0x33, 0x34, 0x31, 0x2F, 0x32, 0x30, 0x4E, 0x4E, 0x4E, 0x4E, 0x4D };
+    public static readonly int[] ItemPalettes = { 1, 1, 1, 1, 1, 1, 0, 1, 2, 3, -1 };
+    public const int FalconFrame = 6, FalconPalettes = 4, CapsuleFrame = 10;
+
     // The strips use the sprite palettes of the stage they are exported for.
     public static string SniperFileName(int stage, bool boss) => $"Sprite_{(boss ? "BossSniper" : "Sniper")}_{StageData.Names[stage]}.png";
 
     public static string SoldierFileName(int stage) => $"Sprite_Soldier_{StageData.Names[stage]}.png";
+
+    public static string ItemFileName(int stage) => $"Sprite_Items_{StageData.Names[stage]}.png";
 
     const int SpriteBank = 1, SpriteBankAddress = 0x8000, SpriteTable = 0xB030, SpriteTable1Offset = 0x7F * 2;
     const int HorizontalFlip = 0x40, VerticalFlip = 0x80;
@@ -56,7 +65,8 @@ public class SpriteSheets {
 
     // Renders the sprites side by side, each in a cell, facing the way the ROM's sprite definitions draw them.
     // Palettes are the 8 (4 background, then 4 sprite) of the stage the pattern tables belong to.
-    public Color[] RenderStrip(int[] codes, byte[] chr, byte[][] palettes, out int width, out int height) {
+    // paletteOverrides gives a sprite palette for sprites the ROM draws with one (-1 for the palettes of the tiles).
+    public Color[] RenderStrip(int[] codes, byte[] chr, byte[][] palettes, out int width, out int height, int[] paletteOverrides = null) {
         width = CellWidth * codes.Length;
         height = CellHeight;
         var pixels = new Color[width * height];
@@ -65,7 +75,8 @@ public class SpriteSheets {
         for (int s = 0; s < codes.Length; s++) {
             // The NES draws earlier tiles in front of later ones.
             foreach (var tile in Decode(codes[s])) {
-                var palette = palettes[4 + (tile.Attribute & 3)];
+                int paletteOverride = paletteOverrides?[s] ?? -1;
+                var palette = palettes[4 + (paletteOverride >= 0 ? paletteOverride : tile.Attribute & 3)];
                 int pattern = (tile.Index & 1) * 0x1000 + (tile.Index & 0xFE) * 16;
                 for (int row = 0; row < 16; row++) {
                     int source = pattern + (row < 8 ? row : row + 8);
@@ -96,5 +107,8 @@ public class SpriteSheets {
 
         var soldier = sheets.RenderStrip(SoldierCodes, chr, palettes, out int soldierWidth, out int soldierHeight);
         PngWriter.Save(Path.Combine(outDir, SoldierFileName(stage)), soldier, soldierWidth, soldierHeight, 1);
+
+        var items = sheets.RenderStrip(ItemCodes, chr, palettes, out int itemWidth, out int itemHeight, ItemPalettes);
+        PngWriter.Save(Path.Combine(outDir, ItemFileName(stage)), items, itemWidth, itemHeight, 1);
     }
 }

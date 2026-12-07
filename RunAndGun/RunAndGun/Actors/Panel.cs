@@ -28,6 +28,7 @@ namespace RunAndGun.Actors
 
         private readonly ContentManager _contentManager;
         private readonly string _itemType;
+        private readonly string _itemSheet;
         private readonly int _hitBoxWidth;
         private readonly int _hitBoxHeight;
         private readonly int _column;
@@ -45,6 +46,7 @@ namespace RunAndGun.Actors
         {
             _contentManager = content;
             _itemType = properties["ItemType"];
+            _itemSheet = properties["ItemSheet"];
             _hitBoxWidth = int.Parse(properties["HitWidth"]);
             _hitBoxHeight = int.Parse(properties["HitHeight"]);
             _column = int.Parse(properties["Column"]);
@@ -166,7 +168,7 @@ namespace RunAndGun.Actors
             Active = false;
             Draw(DestroyedFrame);
             CurrentStage.AddExplosion(BoxCenter - new Vector2(16, 16), ExplosionAnimation.CreateCopy(), ExplosionSound);
-            CurrentStage.ActiveEnemies.Add(new PlayerItem(_contentManager, BoxCenter - new Vector2(16, 16), CurrentStage, _itemType));
+            CurrentStage.ActiveEnemies.Add(new PlayerItem(_contentManager, BoxCenter, CurrentStage, _itemType, _itemSheet));
         }
     }
 }
