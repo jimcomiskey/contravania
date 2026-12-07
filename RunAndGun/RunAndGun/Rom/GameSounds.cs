@@ -26,6 +26,9 @@ namespace RunAndGun
         public const int RedAlert = 0x1B;
 
         /// <summary>The stage-complete jingle.</summary>
-        public const int Fanfare = 0x4E;
+        public const int Fanfare = 0x46;
+
+        /// <summary>Plays when a boss is destroyed, before the stage-complete jingle.</summary>
+        public const int BossDestroyed = 0x57;
     }
 }

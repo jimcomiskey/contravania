@@ -19,6 +19,8 @@ public class StageData {
     const int GraphicsPointerTable = 0xC8E3;
     const int PaletteRecords = 0xD19E;
     const int PaletteColors = 0xD227;
+    const int AltGraphicsTable = 0xCD2C;
+    const int AltGraphicsBank = 2;
 
     readonly byte[] prg;
 
@@ -47,6 +49,28 @@ public class StageData {
                 Fixed(PaletteColors + index * 3 + 2),
             };
         }
+        return result;
+    }
+
+    // Alternate graphics: when the camera reaches the screen named in the level header (+8), the game streams extra
+    // pattern data over part of the CHR (the Jungle boss fortress). 5-byte entry per stage at $CD2C:
+    // PPU address (2), bank 2 address (2), count of 32-byte chunks (1). Returns null when the stage has none.
+    public (int PpuAddress, byte[] Data)? GetAltGraphics(int stage) {
+        int entry = AltGraphicsTable + stage * 5;
+        int count = Fixed(entry + 4);
+        if (count == 0) return null;
+        int ppu = Fixed(entry) | (Fixed(entry + 1) << 8);
+        int src = (Fixed(entry + 2) | (Fixed(entry + 3) << 8)) - 0x8000 + AltGraphicsBank * 0x4000;
+        return (ppu, prg[src..(src + count * 0x20)]);
+    }
+
+    // Returns a copy of the stage's CHR with the alternate graphics applied, or null if the stage has none.
+    public byte[]? ApplyAltGraphics(int stage, byte[] chr) {
+        var alt = GetAltGraphics(stage);
+        if (alt == null) return null;
+        var (ppu, data) = alt.Value;
+        var result = (byte[])chr.Clone();
+        for (int i = 0; i < data.Length && ppu + i < result.Length; i++) result[ppu + i] = data[i];
         return result;
     }
 

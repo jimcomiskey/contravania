@@ -38,6 +38,15 @@ public static class TmxExporter {
         string name = StageData.Names[stageNumber];
         string tilesetFile = $"{name}_SuperTiles.png";
         var tileset = StageLayout.RenderTileset(stage, chr, palettes, 1, TilesetColumns, out int tw, out int th);
+        // Past the alternate-graphics screen the game's CHR changes, so those screens use a second copy of the
+        // super-tiles (gid + tileCount) rendered with the altered CHR.
+        int baseTileCount = stage.Tiles.Length;
+        var altChr = stage.Vertical || stage.Indoor ? null : stageData.ApplyAltGraphics(stageNumber, chr);
+        if (altChr != null) {
+            var altTileset = StageLayout.RenderTileset(stage, altChr, palettes, 1, TilesetColumns, out _, out int altHeight);
+            tileset = tileset.Concat(altTileset).ToArray();
+            th += altHeight;
+        }
         PngWriter.Save(Path.Combine(outDir, tilesetFile), tileset, tw, th, 1);
 
         var spawns = new EnemySpawns(prgRom);
@@ -46,13 +55,14 @@ public static class TmxExporter {
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         sb.AppendLine($"<map version=\"1.0\" orientation=\"orthogonal\" width=\"{cols}\" height=\"{rows}\" tilewidth=\"32\" tileheight=\"32\">");
         sb.AppendLine($" <properties><property name=\"SoldierGenerationTimer\" value=\"{spawns.SoldierGenerationTimer(stageNumber)}\"/></properties>");
-        sb.AppendLine($" <tileset firstgid=\"1\" name=\"{name}SuperTiles\" tilewidth=\"32\" tileheight=\"32\" tilecount=\"{stage.Tiles.Length}\" columns=\"{TilesetColumns}\">");
+        sb.AppendLine($" <tileset firstgid=\"1\" name=\"{name}SuperTiles\" tilewidth=\"32\" tileheight=\"32\" tilecount=\"{th / 32 * TilesetColumns}\" columns=\"{TilesetColumns}\">");
         sb.AppendLine($"  <image source=\"{tilesetFile}\" width=\"{tw}\" height=\"{th}\"/>");
         sb.AppendLine(" </tileset>");
         sb.AppendLine($" <layer name=\"Background\" width=\"{cols}\" height=\"{rows}\">");
         sb.AppendLine("  <data encoding=\"csv\">");
+        int altFirstColumn = stage.AltGraphicsScreen * stage.Columns;
         for (int r = 0; r < rows; r++) {
-            var line = string.Join(",", Enumerable.Range(0, cols).Select(c => grid[r * cols + c] + 1));
+            var line = string.Join(",", Enumerable.Range(0, cols).Select(c => grid[r * cols + c] + 1 + (altChr != null && c >= altFirstColumn ? baseTileCount : 0)));
             sb.AppendLine(line + (r < rows - 1 ? "," : ""));
         }
         sb.AppendLine("</data>");
@@ -87,7 +97,7 @@ public static class TmxExporter {
         AppendLayer(sb, "Destruction1", new int[cols * rows], cols, rows);
         AppendLayer(sb, "Destruction2", new int[cols * rows], cols, rows);
 
-        var (placeholderTilesets, objectGroups) = TmxEnemies.Build(outDir, stageNumber, stage, spawns.Load(stageNumber, stage), 2000);
+        var (placeholderTilesets, objectGroups) = TmxEnemies.Build(outDir, stageNumber, stage, spawns.Load(stageNumber, stage), 2000, new BossWall(prgRom), altChr != null ? baseTileCount : 0);
         sb.Insert(sb.ToString().IndexOf(" <layer name=\"Background\""), placeholderTilesets);
         sb.Append(objectGroups);
         sb.AppendLine("</map>");

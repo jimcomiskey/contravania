@@ -32,6 +32,8 @@ public class StageLayout {
         public int ScreenCount;
         // Header byte $58: the screen at which scrolling stops.
         public int LevelStopScreen;
+        // Header byte +8: the screen from which the alternate graphics (see StageData.GetAltGraphics) are in effect.
+        public int AltGraphicsScreen;
         public int ScreenTable, TileDefs, Attributes;
         public byte CollisionLow, CollisionMid, CollisionHigh; // header bytes copied to $49-$4B
         public int Columns => 8;
@@ -52,6 +54,7 @@ public class StageLayout {
             TileDefs = ReadWord(ScreenBank, header + 4),
             Attributes = ReadWord(ScreenBank, header + 6),
             ScreenCount = Read(ScreenBank, header + 0x18),
+            AltGraphicsScreen = Read(ScreenBank, header + 8),
             CollisionLow = Read(ScreenBank, header + 9),
             CollisionMid = Read(ScreenBank, header + 10),
             CollisionHigh = Read(ScreenBank, header + 11),

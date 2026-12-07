@@ -39,6 +39,14 @@ namespace RunAndGun.GameObjects
         public Vector2 Velocity;
         private float _projectileSpeed = 3.5f;
 
+        public const int DefaultDamage = 2;
+
+        // Lobbed projectiles (such as the boss's bombs) fall with this acceleration (pixels per frame, each frame) and
+        // burst when they reach ExplodeScreenY; they are allowed to arc above the top of the screen.
+        public float Gravity;
+        public float ExplodeScreenY = float.MaxValue;
+        public Action<Projectile> Exploded;
+
         
         public int Width()
         {
@@ -91,7 +99,7 @@ namespace RunAndGun.GameObjects
 
             Active = true;
 
-            Damage = 2;
+            Damage = DefaultDamage;
         }
         public void PlayHitSound()
         {
@@ -142,6 +150,7 @@ namespace RunAndGun.GameObjects
 
         public void Update(CVGameTime gameTime, Vector2 cameraPosition)
         {
+            Velocity.Y += Gravity;
             WorldPosition += Velocity;
 
             Image().Update(gameTime);
@@ -151,9 +160,17 @@ namespace RunAndGun.GameObjects
             //else if (Direction == Player.GunDirection.Left)
             //    Position.X -= projectileMoveSpeed;
 
-            // Deactivate the bullet if it goes out of screen
+            if (ScreenPosition.Y >= ExplodeScreenY)
+            {
+                Active = false;
+                if (Exploded != null)
+                    Exploded(this);
+                return;
+            }
 
-            if (ScreenPosition.X < 0 || ScreenPosition.Y < 0 || ScreenPosition.X > Game.iScreenModelWidth || ScreenPosition.Y > Game.iScreenModelHeight)
+            // Deactivate the bullet if it goes out of screen
+            bool aboveScreen = ScreenPosition.Y < 0 && Gravity == 0;
+            if (ScreenPosition.X < 0 || aboveScreen || ScreenPosition.X > Game.iScreenModelWidth || ScreenPosition.Y > Game.iScreenModelHeight)
                 Active = false;            
         }
 

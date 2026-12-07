@@ -1044,6 +1044,12 @@ namespace RunAndGun.Actors
             Rectangle playerbounds;
             playerbounds = this.BoundingBox();            
 
+            if (CurrentStage.BossBarrierX is float barrierX && _bossExitPhase == BossExitPhase.None && playerbounds.Right > barrierX)
+            {
+                WorldPosition = new Vector2(WorldPosition.X - (playerbounds.Right - barrierX), WorldPosition.Y);
+                playerbounds = this.BoundingBox();
+            }
+
             bool playerwasonground = this.IsOnGround;
             bool playerwasonstairs = this.IsOnStairs;
             bool droppedthroughplatform = false;

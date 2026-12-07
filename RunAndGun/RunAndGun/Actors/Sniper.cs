@@ -9,43 +9,62 @@ using Microsoft.Xna.Framework.Audio;
 using RunAndGun.Animations;
 using RunAndGun.GameObjects;
 using RunAndGun.Helpers;
+using SpriteSheets = RomExtractor.Core.SpriteSheets;
 
 namespace RunAndGun.Actors
 {
     public class Sniper : Enemy
     {
+        // The ROM's three rifle men (the ENEMY_ATTRIBUTES of a sniper).
+        private enum SniperKind { Standing = 0, Hiding = 1, Boss = 2 }
 
-        public enum EnemySniperSpriteTypes
-        {
-            GunHigh = 0,
-            GunHighRecoil = 1,
-            GunNeutral = 2,
-            GunNeutralRecoil = 3,
-            GunLow = 4
-        }
-        
-        private const double _reloadTime = 1500;
-        private const double _recoilTime = 100;
-        private const double _recoveryTime = 150;
+        // The ROM runs a sniper once per 60Hz frame, and all of its delays are counted in those frames.
+        private const double Frame = 1000.0 / 60;
+        private const int BetweenShotsDelay = 0x18, StandingRestDelay = 0x80, ShownDelay = 0x80, StepDelay = 8, RecoilFrames = 6;
+        // The per kind tables of sniper_routine_00 to sniper_routine_03.
+        private static readonly int[] StartDelay = { 1, 0x30, 0x80 };
+        private static readonly int[] HiddenDelay = { 1, 0x60, 0x80 };
+        private static readonly int[] FirstShotDelay = { 0x40, 4, 0x10 };
+        private static readonly int[] ShotsPerAttack = { 3, 1, 3 };
+        // Where the bullets start relative to the sniper's origin when aiming up, straight and down (sniper_bullet_x_offset and sniper_bullet_y_offset).
+        private static readonly Vector2[] MuzzleOffsets = { new Vector2(13, -18), new Vector2(15, -11), new Vector2(15, 6) };
 
+        // Where the sniper's origin (the ROM's enemy position) is within the 24x40 box that places it.
+        private static readonly Vector2 SpriteOrigin = new Vector2(12, 24);
+        // The boss sniper sits this far below (and left of) its risen position while it hides.
+        private static readonly Vector2 HiddenOffset = new Vector2(-1, 14);
+        private const int BoxWidth = 24, BoxHeight = 40;
 
-        private int _shotsRemaining = 0;
-        private double _reloadTimeRemaining = _reloadTime;
-        private double _recoilTimeRemaining = 0;
-        private double _recoveryTimeRemaining = 0;
+        // The frames of the sprite strip (see RomExtractor.Core.SpriteSheets.SniperCodes).
+        private const int FrameHidden = 0, FrameAimStraight = 3, FrameAimUp = 4, FrameAimDown = 5;
 
         private EnemyGun _gun;
         Texture2D projectileTexture;
 
-        PlayerSpriteCollection snipersprites;
+        private readonly SniperKind _kind;
+        private readonly Texture2D _sheet;
+        private int _routine = 1;
+        private int _frame;
+        private int _animationDelay;
+        private int _attackDelay;
+        private int _shotsRemaining;
+        private int _recoilFrames;
+        private bool _risen;
+        private double _elapsed;
         private int _targetClockAngle;
-        
 
-        public Sniper(ContentManager content, Vector2 position, Stage stage, string enemytype)
+        public Sniper(ContentManager content, Vector2 position, Stage stage, string enemytype, int romAttribute, string spriteSheet)
             : base(content, position, stage, enemytype)
         {
-            snipersprites = new PlayerSpriteCollection();
-            snipersprites.Initialize(content.Load<Texture2D>("Sprites/Enemies/Sniper"), position, 5, Color.White, 1f);
+            _kind = (SniperKind)romAttribute;
+            if (!RomData.TryLoadSprite(content, spriteSheet, out _sheet))
+                throw new InvalidOperationException("The sniper needs the ROM-generated " + spriteSheet);
+
+            // The ROM starts the sniper facing left, and only lets bullets and the player touch it while it is out.
+            direction = Player.PlayerDirection.Left;
+            _animationDelay = StartDelay[(int)_kind];
+            _frame = _kind == SniperKind.Standing ? FrameAimStraight : FrameHidden;
+            SetExposed(_kind == SniperKind.Standing);
 
             ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), position, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
             ExplosionSound = GameSounds.Explosion1;
@@ -53,143 +72,152 @@ namespace RunAndGun.Actors
             projectileTexture = content.Load<Texture2D>("Sprites/Projectiles/basicbullet");
 
             _gun = new EnemyGun(this, projectileTexture);
-
-            
         }
 
         public override Rectangle BoundingBox(Vector2 proposedPosition)
         {
-            int iBoundingBoxTopOffset;
-            int iBoundingBoxBottomOffset;
-            int iBoundingBoxLeftOffset;
-            int iBoundingBoxRightOffset;
-
-            iBoundingBoxTopOffset = 10;
-            iBoundingBoxBottomOffset = 0;
-            iBoundingBoxLeftOffset = 7;
-            iBoundingBoxRightOffset = 12;
-
             EnemyMoveSpeed = 0.0f;
 
-            return new Rectangle((int)proposedPosition.X + iBoundingBoxLeftOffset, (int)proposedPosition.Y + iBoundingBoxTopOffset, snipersprites.FrameWidth - iBoundingBoxRightOffset, snipersprites.FrameHeight - iBoundingBoxBottomOffset - iBoundingBoxTopOffset);
+            return new Rectangle((int)proposedPosition.X + 7, (int)proposedPosition.Y + 10, BoxWidth - 12, BoxHeight - 10);
         }
 
-        private Vector2 GunBarrelLocation()
+        // The ROM's snipers stay where they are placed instead of falling to the platform beneath.
+        public override void ApplyPhysics(CVGameTime gameTime)
         {
-            Vector2 newLocation = new Vector2(this.BoundingBox().Center.X, this.BoundingBox().Center.Y);
+        }
 
-            if (this.direction == Player.PlayerDirection.Left)
+        public override void Move(CVGameTime gameTime)
+        {
+            _elapsed += gameTime.ElapsedGameTime.TotalMilliseconds;
+            while (_elapsed >= Frame)
             {
-                if (_targetClockAngle == 3 || _targetClockAngle == 9)
-                    newLocation += new Vector2(-13, -14);
-                else if (_targetClockAngle < 3 || _targetClockAngle > 9)
-                    newLocation += new Vector2(-11, -26);
-                else
-                    newLocation += new Vector2(-13, 0);
+                _elapsed -= Frame;
+                Tick();
+            }
+        }
+
+        // One 60Hz frame of the ROM's sniper_routine_01 (coming out of hiding), sniper_routine_02 (attacking) and
+        // sniper_routine_03 (going back into hiding). Standing snipers never leave the attack routine.
+        private void Tick()
+        {
+            int kind = (int)_kind;
+            if (_recoilFrames > 0)
+                _recoilFrames--;
+
+            switch (_routine)
+            {
+                case 1:
+                    if (--_animationDelay != 0)
+                        return;
+                    if (_kind != SniperKind.Standing)
+                    {
+                        _animationDelay = StepDelay;
+                        if (++_frame < FrameAimStraight)
+                            return;
+                        if (_kind == SniperKind.Hiding)
+                            _frame--; // a hiding sniper stays crouched behind its bush
+                        else
+                            _risen = true;
+                    }
+                    SetExposed(true);
+                    _attackDelay = FirstShotDelay[kind];
+                    _shotsRemaining = ShotsPerAttack[kind];
+                    _routine = 2;
+                    break;
+
+                case 2:
+                    if (--_attackDelay != 0)
+                        return;
+                    if (--_shotsRemaining < 0)
+                    {
+                        if (_kind == SniperKind.Standing)
+                        {
+                            _shotsRemaining = ShotsPerAttack[kind];
+                            _attackDelay = StandingRestDelay;
+                        }
+                        else
+                        {
+                            _frame = _kind == SniperKind.Hiding ? 2 : FrameAimStraight;
+                            _animationDelay = ShownDelay;
+                            _routine = 3;
+                        }
+                        return;
+                    }
+                    _attackDelay = BetweenShotsDelay;
+                    Fire();
+                    break;
+
+                case 3:
+                    if (--_animationDelay != 0)
+                        return;
+                    SetExposed(false);
+                    _animationDelay = StepDelay;
+                    if (--_frame == 0)
+                    {
+                        _animationDelay = HiddenDelay[kind];
+                        _routine = 1;
+                    }
+                    if (_kind == SniperKind.Boss && _frame == 2)
+                        _risen = false;
+                    break;
+            }
+        }
+
+        // The ROM only lets bullets and the player touch the sniper while it is out.
+        private void SetExposed(bool exposed)
+        {
+            VulnerableToBullets = exposed;
+            CollisionIsHazardous = exposed;
+        }
+
+        private void Fire()
+        {
+            Player nearestPlayer = (Player)TargetingLogic.FindNearest(this.BoundingBox().Center.ToVector(), CurrentStage.Players);
+            direction = nearestPlayer.WorldPosition.X < this.WorldPosition.X ? Player.PlayerDirection.Left : Player.PlayerDirection.Right;
+
+            // Aiming up, straight or down picks both the muzzle position and the frame.
+            int aim;
+            if (_kind == SniperKind.Hiding)
+            {
+                // A hiding sniper only shoots straight ahead, and stays crouched.
+                _targetClockAngle = direction == Player.PlayerDirection.Left ? 9 : 3;
+                aim = 1;
             }
             else
             {
+                _targetClockAngle = TargetingLogic.FindClockPosition(this.BoundingBox().Center.ToVector(), nearestPlayer.WorldPosition);
                 if (_targetClockAngle == 3 || _targetClockAngle == 9)
-                    newLocation += new Vector2(7, -17);
-                else if (_targetClockAngle < 3 || _targetClockAngle > 9)
-                    newLocation += new Vector2(5, -26);
+                    aim = 1;
+                else if (_targetClockAngle > 9 || _targetClockAngle < 3)
+                    aim = 0;
                 else
-                    newLocation += new Vector2(7, 0);
+                    aim = 2;
+                _frame = aim == 0 ? FrameAimUp : aim == 1 ? FrameAimStraight : FrameAimDown;
             }
 
-
-            return newLocation;
-        }
-        
-        public override void Move(CVGameTime gameTime)
-        {   
-            if (_reloadTimeRemaining > 0)
-            {
-                _reloadTimeRemaining -= gameTime.ElapsedGameTime.TotalMilliseconds;
-
-                if (_reloadTimeRemaining <= 0)
-                {
-                    _shotsRemaining = 3;
-                }
-                
-            }
-            if (_reloadTimeRemaining <= 0)
-            {
-                if (_shotsRemaining > 0)
-                {
-                    var elapsedTime = gameTime.ElapsedGameTime.TotalMilliseconds;
-
-                    if (_recoilTimeRemaining > 0)
-                    {
-                        _recoilTimeRemaining -= elapsedTime;
-                        if (_recoilTimeRemaining < 0)
-                        {
-                            _recoilTimeRemaining = 0;
-                            _recoveryTimeRemaining += _recoilTimeRemaining;
-                            elapsedTime = _recoilTimeRemaining * -1; // keep the difference to carry into recovery time to be decreased
-                        }                        
-                        else
-                        {
-                            elapsedTime = 0f;
-                        }
-                    }
-                    if (_recoveryTimeRemaining > 0)
-                    {
-                        _recoveryTimeRemaining -= elapsedTime;
-                    }
-
-                    if (_recoilTimeRemaining <= 0 && _recoveryTimeRemaining <= 0)
-                    {
-                        // target
-                        Player nearestPlayer = (Player)TargetingLogic.FindNearest(this.BoundingBox().Center.ToVector(), CurrentStage.Players);
-
-                        // aim
-                        this.direction = nearestPlayer.WorldPosition.X < this.WorldPosition.X ? Player.PlayerDirection.Left : Player.PlayerDirection.Right;                        
-                        _targetClockAngle = TargetingLogic.FindClockPosition(this.BoundingBox().Center.ToVector(), nearestPlayer.WorldPosition);
-
-                        // fire
-                        _gun.AddProjectile(this.CurrentStage, GunBarrelLocation(), _targetClockAngle * 30, 1.2f);
-                        _shotsRemaining--;                        
-
-                        _recoilTimeRemaining = _recoilTime;
-                        _recoveryTimeRemaining = _recoveryTime;
-                    }                    
-
-                }
-                else
-                {                    
-                    // out of shots, time to reload
-                    _reloadTimeRemaining = _reloadTime;
-                }
-            }
-
+            Vector2 offset = MuzzleOffsets[aim];
+            Vector2 start = WorldPosition + SpriteOrigin + new Vector2(direction == Player.PlayerDirection.Left ? -offset.X : offset.X, offset.Y);
+            _gun.AddProjectile(this.CurrentStage, start, _targetClockAngle * 30, 1.2f);
+            _recoilFrames = RecoilFrames;
         }
 
         protected override void UpdateAnimations(CVGameTime gameTime)
         {
             // do nothing. 
-            snipersprites.ScreenPosition = ScreenPosition;
         }
 
         public override void Draw(SpriteBatch spriteBatch)
         {
             base.Draw(spriteBatch);
 
-            EnemySniperSpriteTypes e;
-            if (_targetClockAngle == 0)
-                e = EnemySniperSpriteTypes.GunNeutral;
-            else if (_targetClockAngle == 3 || _targetClockAngle == 9)
-                e = _recoilTimeRemaining > 0 ? EnemySniperSpriteTypes.GunNeutral : EnemySniperSpriteTypes.GunNeutralRecoil;
-            else if (_targetClockAngle > 9 || _targetClockAngle < 3)
-                e = _recoilTimeRemaining > 0 ? EnemySniperSpriteTypes.GunHigh : EnemySniperSpriteTypes.GunHighRecoil;
-            else
-                e = EnemySniperSpriteTypes.GunLow;
-
-
-            snipersprites.Draw(spriteBatch, this.direction, 1f, (int) e);
+            // The ROM moves every tile of the sprite down a pixel for a few frames after a shot.
+            Vector2 origin = ScreenPosition + SpriteOrigin
+                + (_kind == SniperKind.Boss && !_risen ? HiddenOffset : Vector2.Zero)
+                + (_recoilFrames > 0 ? new Vector2(0, 1) : Vector2.Zero);
+            var destination = new Rectangle((int)origin.X - SpriteSheets.OriginX, (int)origin.Y - SpriteSheets.OriginY, SpriteSheets.CellWidth, SpriteSheets.CellHeight);
+            var source = new Rectangle(_frame * SpriteSheets.CellWidth, 0, SpriteSheets.CellWidth, SpriteSheets.CellHeight);
+            // The ROM's frames face right.
+            spriteBatch.Draw(_sheet, destination, source, Color.White, 0, Vector2.Zero, direction == Player.PlayerDirection.Left ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 1f);
         }
-
-
-        
     }
 }

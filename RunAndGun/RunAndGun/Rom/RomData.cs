@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using Microsoft.Xna.Framework.Content;
+using Microsoft.Xna.Framework.Graphics;
 using RomExtractor.Core;
 
 namespace RunAndGun
@@ -73,6 +75,20 @@ namespace RunAndGun
         }
         private static string _directory;
         private static RomAssetGenerator.Manifest _manifest;
+
+        /// <summary>Loads a sprite strip generated from the ROM (see RomExtractor.Core.SpriteSheets). False when no ROM data is available.</summary>
+        public static bool TryLoadSprite(ContentManager content, string fileName, out Texture2D texture)
+        {
+            texture = null;
+            string path = _manifest == null ? null : Path.Combine(_directory, fileName);
+            if (path == null || !File.Exists(path))
+                return false;
+
+            GraphicsDevice device = ((IGraphicsDeviceService)content.ServiceProvider.GetService(typeof(IGraphicsDeviceService))).GraphicsDevice;
+            using (FileStream stream = File.OpenRead(path))
+                texture = Texture2D.FromStream(device, stream);
+            return true;
+        }
 
         public static bool TryGetStageTmxPath(string stageId, out string tmxPath)
         {

@@ -85,6 +85,9 @@ namespace RunAndGun
         private List<Animation> _explosions;
 
         public bool ProgresstoNextLevel;
+        /// <summary>World X that players cannot walk past, while a boss wall is standing. Null when there is none.
+        /// It stays up after the boss dies, until the players' automatic exit through the tunnel begins.</summary>
+        public float? BossBarrierX;
         public bool StageIsComplete;
         private float momentOfSilence = 0.5f; // amount of time to wait before playing stage complete tune, for dramatic effect
         private bool fanfarePlaying;
@@ -342,13 +345,20 @@ namespace RunAndGun
                         e = new Actors.Panel(content, enemyLocation, this, tmxObject.Properties["ItemType"]);
                         break;
                     case "Sniper":
-                        e = new Actors.Sniper(content, enemyLocation, this, tmxObject.Type);
+                        int.TryParse(tmxObject.Properties.GetValueOrDefault("RomAttribute"), out int sniperAttribute);
+                        e = new Actors.Sniper(content, enemyLocation, this, tmxObject.Type, sniperAttribute, tmxObject.Properties["SpriteSheet"]);
                         break;
                     case "Turret":
                         e = new Actors.Turret(content, enemyLocation, this, tmxObject.Type);
                         break;
                     case "Level1BossPanel":
                         e = new Actors.Level1BossPanel(content, enemyLocation, this, tmxObject.Type);
+                        break;
+                    case "BossBombTurret":
+                        e = new Actors.BossBombTurret(content, enemyLocation, this, tmxObject.Type, tmxObject.Properties);
+                        break;
+                    case "BossDoor":
+                        e = new Actors.BossDoor(content, enemyLocation, this, tmxObject.Type, tmxObject.Properties);
                         break;
                     case "Capsule":
                         e = new Actors.Capsule(content, enemyLocation, this, tmxObject.Properties["ItemType"]);
@@ -491,6 +501,20 @@ namespace RunAndGun
             }
 
             return null;
+        }
+        // Redraws a background tile at runtime (such as the boss wall's turrets and tunnel); the collision is only changed when one is given.
+        public void ReplaceTile(int column, int row, int backgroundGid, StageTile.TileCollisionType? collision = null)
+        {
+            StageTile tile = getStageTileByGridPosition(column, row);
+            if (tile == null)
+                return;
+
+            tile.BackgroundGID = backgroundGid;
+            if (collision.HasValue)
+            {
+                tile.MetaGID = 0;
+                tile.CollisionType = collision.Value;
+            }
         }
         public int getTileIDByPosition(int x, int y, string layer)
         {
@@ -877,9 +901,10 @@ namespace RunAndGun
                     else if (!fanfarePlaying)
                     {
                         fanfarePlaying = true;
+                        Vector2 bossExit = _completionBoss is Actors.BossDoor door ? door.TunnelEntrance : _completionBoss.WorldPosition;
                         foreach (Player player in Players)
                         {
-                            player.BeginBossExit(_completionBoss.WorldPosition, CameraPosition.X + Game.iScreenModelWidth);
+                            player.BeginBossExit(bossExit, CameraPosition.X + Game.iScreenModelWidth);
                         }
                         if (_useRomMusic)
                             RomAudio.PlayMusic(GameSounds.Fanfare);
