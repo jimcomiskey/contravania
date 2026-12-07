@@ -15,7 +15,6 @@ public static class TmxEnemies {
         [3] = new("Capsule", 24, 14),
         [5] = new("FootSoldier", 32, 48),
         [6] = new("Sniper", 24, 40),
-        [7] = new("Cannon", 32, 32),
     };
 
     // sniper_routine_00 moves every rifle man down 4px, and a hiding one (attribute 1) 5px more. The boss screen's sniper (attribute 2)
@@ -82,6 +81,7 @@ public static class TmxEnemies {
             [BossWall.PlatedDoorType] = BossActor("BossDoor", bossWall.HitBox(BossWall.PlatedDoorType)),
             [RotatingGunType] = BossActor("Turret", bossWall.HitBox(RotatingGunType)),
             [BossWall.WeaponBoxType] = BossActor("Panel", bossWall.HitBox(BossWall.WeaponBoxType)),
+            [BossWall.RedTurretType] = BossActor("Cannon", bossWall.HitBox(BossWall.RedTurretType)),
         };
 
         var tilesets = new System.Text.StringBuilder();
@@ -132,6 +132,18 @@ public static class TmxEnemies {
                 $"<property name=\"ItemType\" value=\"{ItemType(s.Attribute)}\"/><property name=\"RomWeapon\" value=\"{EnemySpawns.WeaponNames[s.Attribute & 7]}\"/>";
         }
 
+        // The red turret (the Cannon) rises out of the background and aims in 3 directions between left and up left. FrameGids are its
+        // 4 emerging tiles (the last is aiming left, and the first is also the empty background it returns to or is destroyed into),
+        // followed by the tiles aiming up left and up up left.
+        string CannonProperties(EnemySpawns.Spawn s) {
+            int col = SuperTile(s.X), row = SuperTile(s.Y);
+            bool secondaryBackground = (s.Attribute & 1) != 0;
+            var tiles = Enumerable.Range(0, 4).Select(f => bossWall.RedTurretEmergeTile(f, secondaryBackground))
+                .Concat(new[] { bossWall.RedTurretAimTile(1), bossWall.RedTurretAimTile(2) });
+            string frames = string.Join(",", tiles.Select(t => UpdateTileGid(t, col)));
+            return $"<property name=\"Column\" value=\"{col}\"/><property name=\"Row\" value=\"{row}\"/><property name=\"FrameGids\" value=\"{frames}\"/>";
+        }
+
         // Each piece is "column,row,gid,collision,explosionX,explosionY", in the order the ROM draws them.
         string TunnelProperties(EnemySpawns.Spawn s) {
             var pieces = bossWall.Tunnel().Select(p => {
@@ -161,6 +173,7 @@ public static class TmxEnemies {
                         BossWall.BombTurretType => TurretProperties(s),
                         RotatingGunType => RotatingGunProperties(s),
                         BossWall.WeaponBoxType => WeaponBoxProperties(s),
+                        BossWall.RedTurretType => CannonProperties(s),
                         _ => TunnelProperties(s)
                     };
                     waiting.AppendLine($"  <object id=\"{id++}\" type=\"{boss.Name}\" gid=\"{gids[boss.Name]}\" x=\"{boss.X(s.X)}\" y=\"{boss.Y(s.Y)}\" width=\"{boss.Width}\" height=\"{boss.Height}\">");

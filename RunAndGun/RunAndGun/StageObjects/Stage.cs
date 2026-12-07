@@ -349,7 +349,7 @@ namespace RunAndGun
                         e = new Actors.Capsule(content, enemyLocation, this, tmxObject.Properties["ItemType"]);
                         break;
                     case "Cannon":
-                        e = new Actors.Cannon(content, enemyLocation, this, tmxObject.Type);
+                        e = new Actors.Cannon(content, enemyLocation, this, tmxObject.Type, tmxObject.Properties);
                         break;
                     default:
                         throw new Exception("Unexpected enemy type encountered: " + tmxObject.Type);
