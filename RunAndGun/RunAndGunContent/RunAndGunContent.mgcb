@@ -85,18 +85,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/Projectiles/basicbullet.png
 
-#begin Sprites/EnemyFootSoldierRunning.png
-/importer:TextureImporter
-/processor:TextureProcessor
-/processorParam:ColorKeyColor=255,0,255,255
-/processorParam:ColorKeyEnabled=True
-/processorParam:GenerateMipmaps=False
-/processorParam:PremultiplyAlpha=True
-/processorParam:ResizeToPowerOfTwo=False
-/processorParam:MakeSquare=False
-/processorParam:TextureFormat=Color
-/build:Sprites/EnemyFootSoldierRunning.png
-
 #begin Sprites/Explosion1.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -276,18 +264,6 @@
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
 /build:Sprites/Enemies/capsule.png
-
-#begin Sprites/Enemies/EnemyFootSoldierPortrait.png
-/importer:TextureImporter
-/processor:TextureProcessor
-/processorParam:ColorKeyColor=255,0,255,255
-/processorParam:ColorKeyEnabled=True
-/processorParam:GenerateMipmaps=False
-/processorParam:PremultiplyAlpha=True
-/processorParam:ResizeToPowerOfTwo=False
-/processorParam:MakeSquare=False
-/processorParam:TextureFormat=Color
-/build:Sprites/Enemies/EnemyFootSoldierPortrait.png
 
 #begin Sprites/Enemies/PlayerItemBarrier.png
 /importer:TextureImporter

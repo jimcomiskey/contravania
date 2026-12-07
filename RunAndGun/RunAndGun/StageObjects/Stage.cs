@@ -12,7 +12,6 @@ using RunAndGun.Actors;
 using RunAndGun.Animations;
 using RunAndGun.GameObjects;
 using RunAndGun.Helpers;
-using RunAndGun.StageObjects;
 
 namespace RunAndGun
 {
@@ -326,7 +325,8 @@ namespace RunAndGun
                 switch (tmxObject.Type)
                 {
                     case "FootSoldier":
-                        e = new Actors.FootSoldier(content, enemyLocation, this, tmxObject.Type);
+                        int.TryParse(tmxObject.Properties.GetValueOrDefault("RomAttribute"), out int soldierAttribute);
+                        e = new Actors.FootSoldier(content, enemyLocation, this, tmxObject.Type, soldierAttribute, tmxObject.Properties);
                         break;
                     case "Panel":
                         e = new Actors.Panel(content, enemyLocation, this, tmxObject.Properties);
@@ -372,21 +372,8 @@ namespace RunAndGun
                 switch(tmxObject.Type)
                 {
                     case "Bridge":
-                    case "EnemySpawnLocation":
-                        switch (tmxObject.Type)
-                        {
-                            case "Bridge":
-                                s = new StageBridge();
-                                break;
-                            case "EnemySpawnLocation":
-                                s = new EnemySpawnLocation("EnemyFootSoldier");
-                                break;
-                            default:
-                                throw new InvalidDataException(string.Format("Unexpected background object type: {0}", tmxObject.Type));
-                        }
-
+                        s = new StageBridge();
                         s.Initialize(null, this, new Vector2((float)tmxObject.X, (float)tmxObject.Y - fObjectHeight));
-                        if (s is StageBridge)
                         {
                             int sections = tmxObject.Properties.ContainsKey("BridgeSections") ? int.Parse(tmxObject.Properties["BridgeSections"]) : 4;
                             int blankGid = tmxObject.Properties.ContainsKey("BlankGid") ? int.Parse(tmxObject.Properties["BlankGid"]) : 0;
@@ -1018,11 +1005,6 @@ namespace RunAndGun
             //Enemies.Add(new Enemy(worldPosition,       
             switch (enemyType)
             {
-                case "EnemyFootSoldier":
-                    e = new Actors.FootSoldier(_worldContent, spawnPosition, this, "EnemyFootSoldier");
-                    e.WorldPosition = new Vector2(spawnPosition.X, spawnPosition.Y - e.BoundingBox().Height);
-                    ActiveEnemies.Add(e);
-                    break;
                 case "Zombie":
                     e = new Actors.Zombie(_worldContent, spawnPosition, this, "Zombie");
                     e.WorldPosition = new Vector2(spawnPosition.X, spawnPosition.Y - e.BoundingBox().Height);

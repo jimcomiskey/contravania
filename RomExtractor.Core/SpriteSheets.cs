@@ -19,8 +19,14 @@ public class SpriteSheets {
     public static readonly int[] SniperCodes = { 0x44, 0x45, 0x46, 0x43, 0x42, 0x41, 0x29 };
     public static readonly int[] BossSniperCodes = { 0x44, 0x45, 0x46, 0x2C, 0x42, 0x2D, 0x29 };
 
+    // The running man frames in the order of the ROM's soldier_sprite_codes: six running frames, shooting standing, shooting
+    // crouched, a water splash, a puddle, jumping and shot.
+    public static readonly int[] SoldierCodes = { 0x3B, 0x3C, 0x3D, 0x3F, 0x3C, 0x3E, 0x40, 0x26, 0x73, 0x18, 0x28, 0x27 };
+
     // The strips use the sprite palettes of the stage they are exported for.
     public static string SniperFileName(int stage, bool boss) => $"Sprite_{(boss ? "BossSniper" : "Sniper")}_{StageData.Names[stage]}.png";
+
+    public static string SoldierFileName(int stage) => $"Sprite_Soldier_{StageData.Names[stage]}.png";
 
     const int SpriteBank = 1, SpriteBankAddress = 0x8000, SpriteTable = 0xB030, SpriteTable1Offset = 0x7F * 2;
     const int HorizontalFlip = 0x40, VerticalFlip = 0x80;
@@ -87,5 +93,8 @@ public class SpriteSheets {
             var pixels = sheets.RenderStrip(boss ? BossSniperCodes : SniperCodes, chr, palettes, out int width, out int height);
             PngWriter.Save(Path.Combine(outDir, SniperFileName(stage, boss)), pixels, width, height, 1);
         }
+
+        var soldier = sheets.RenderStrip(SoldierCodes, chr, palettes, out int soldierWidth, out int soldierHeight);
+        PngWriter.Save(Path.Combine(outDir, SoldierFileName(stage)), soldier, soldierWidth, soldierHeight, 1);
     }
 }

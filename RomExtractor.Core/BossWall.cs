@@ -51,8 +51,10 @@ public class BossWall {
 
     public int Health(int type) => Read(FixedBank, PropertyAddress(type) + 2);
 
-    public Box HitBox(int type) {
-        int code = Read(FixedBank, PropertyAddress(type) + 1) & 0x0F;
+    public Box HitBox(int type) => CollisionBox(Read(FixedBank, PropertyAddress(type) + 1) & 0x0F);
+
+    // A bullet collision box (the low 4 bits of an enemy's score and collision byte): offsets are relative to the enemy's position.
+    public Box CollisionBox(int code) {
         int box = ReadWord(FixedBank, CollisionBoxPointers + BulletBoxTable * 2) + code * 4;
         return new Box((sbyte)Read(FixedBank, box), (sbyte)Read(FixedBank, box + 1), Read(FixedBank, box + 2), Read(FixedBank, box + 3));
     }

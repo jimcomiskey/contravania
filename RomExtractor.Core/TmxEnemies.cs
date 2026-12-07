@@ -13,7 +13,7 @@ public static class TmxEnemies {
 
     static readonly Dictionary<int, Actor> Actors = new() {
         [3] = new("Capsule", 24, 14),
-        [5] = new("FootSoldier", 32, 48),
+        [5] = new("FootSoldier", 32, 48, null, 16),
         [6] = new("Sniper", 24, 40),
     };
 
@@ -29,6 +29,11 @@ public static class TmxEnemies {
         BossSniperAttribute => (BossSniperRiseX, SniperDropY + BossSniperRiseY),
         _ => (0, SniperDropY)
     };
+
+    // The running man's collision box while crouching to shoot (soldier_routine_03 sets its collision code to #$1b, whose box is #$0b).
+    const int SoldierType = 5, SoldierCrouchingCollisionCode = 0x0B;
+
+    static string BoxValue(BossWall.Box box) => $"{box.Left},{box.Top},{box.Width},{box.Height}";
 
     // The rotating gun is part of the background like the boss wall's turrets: the ROM redraws its super-tile, which is entry #$03
     // (closed), #$04 (opening), #$05-#$10 (aiming at each of the 12 directions, starting with left) and #$16 (destroyed, the rock
@@ -164,6 +169,10 @@ public static class TmxEnemies {
                         objectX += offsetX;
                         objectY += offsetY;
                         item = $"<property name=\"SpriteSheet\" value=\"{SpriteSheets.SniperFileName(stageNumber, s.Attribute == BossSniperAttribute)}\"/>";
+                    }
+                    if (s.Type == SoldierType) {
+                        item = $"<property name=\"SpriteSheet\" value=\"{SpriteSheets.SoldierFileName(stageNumber)}\"/><property name=\"Health\" value=\"{bossWall.Health(SoldierType)}\"/>" +
+                            $"<property name=\"HitBox\" value=\"{BoxValue(bossWall.HitBox(SoldierType))}\"/><property name=\"CrouchHitBox\" value=\"{BoxValue(bossWall.CollisionBox(SoldierCrouchingCollisionCode))}\"/>";
                     }
                     waiting.AppendLine($"  <object id=\"{id++}\" type=\"{actor.Name}\" gid=\"{gids[actor.Name]}\" x=\"{objectX}\" y=\"{objectY}\" width=\"{actor.Width}\" height=\"{actor.Height}\">");
                     waiting.AppendLine($"   <properties>{item}{romProps}</properties>");
