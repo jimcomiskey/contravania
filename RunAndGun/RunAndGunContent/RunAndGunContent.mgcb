@@ -49,13 +49,6 @@
 /processorParam:TextureFormat=Color
 /build:Sprites/billrizerrunningtorso.png
 
-#begin SpriteFont1.spritefont
-/importer:FontDescriptionImporter
-/processor:FontDescriptionProcessor
-/processorParam:PremultiplyAlpha=True
-/processorParam:TextureFormat=Compressed
-/build:SpriteFont1.spritefont
-
 #begin Sprites/billrizerdropping.png
 /importer:TextureImporter
 /processor:TextureProcessor

@@ -48,7 +48,7 @@ namespace RunAndGun
         private List<Player> _players;
         private Stage _currentStage;
         // The font used to display UI elements
-        private SpriteFont _font;
+        private BitmapFont _font;
         //private Texture2D titleScreen;
         private TitleScreen _titleScreen;
 
@@ -139,7 +139,7 @@ namespace RunAndGun
                 0,
                 RenderTargetUsage.DiscardContents);
 
-            _font = Content.Load<SpriteFont>("spriteFont1");
+            _font = BitmapFont.Load(Content);
 
             if (!LaunchParameters.ContainsKey("DoNotUseRomAudio"))
                 RomAudio.Initialize();
@@ -393,18 +393,18 @@ namespace RunAndGun
 
                         if (this.LaunchParameters.ContainsKey("DisplayDebugInfo"))
                         {
-                            _spriteBatch.DrawString(_font, _players[0].WorldPosition.X.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y), Color.Red);
-                            _spriteBatch.DrawString(_font, (_players[0].BoundingBox().Bottom / _currentStage.TileHeight).ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 20), Color.Red);
+                            _font.DrawString(_spriteBatch, _players[0].WorldPosition.X.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y), Color.Red);
+                            _font.DrawString(_spriteBatch, (_players[0].BoundingBox().Bottom / _currentStage.TileHeight).ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 20), Color.Red);
 
-                            _spriteBatch.DrawString(_font, string.Format("IsOnGround: {0}", _players[0].IsOnGround), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 40), Color.Blue);
+                            _font.DrawString(_spriteBatch, string.Format("ON GROUND {0}", _players[0].IsOnGround), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 40), Color.Blue);
 
                             // Tile under the player's feet, in map coordinates (a ROM screen is 8 tiles wide).
                             Rectangle debugBounds = _players[0].BoundingBox();
                             int debugCol = ((debugBounds.Left + debugBounds.Right) / 2) / _currentStage.TileWidth;
                             int debugRow = (debugBounds.Bottom - 1) / _currentStage.TileHeight;
                             StageTile debugTile = _currentStage.getStageTileByGridPosition(debugCol, debugRow);
-                            _spriteBatch.DrawString(_font, string.Format("Tile {0},{1} S{2}.{3}", debugCol, debugRow, debugCol / 8, debugCol % 8), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 60), Color.Yellow);
-                            _spriteBatch.DrawString(_font, debugTile?.CollisionType.ToString() ?? "off map", new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 80), Color.Yellow);
+                            _font.DrawString(_spriteBatch, string.Format("TILE X{0} Y{1} S{2}.{3}", debugCol, debugRow, debugCol / 8, debugCol % 8), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 60), Color.Yellow);
+                            _font.DrawString(_spriteBatch, debugTile?.CollisionType.ToString() ?? "off map", new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 80), Color.Yellow);
                         }
 
                         break;
