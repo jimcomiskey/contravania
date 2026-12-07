@@ -50,6 +50,12 @@ public class SpriteSheets {
 
     public static string ItemFileName(int stage) => $"Sprite_Items_{StageData.Names[stage]}.png";
 
+    // The lives medal is the 8x16 sprite tile $0A of the stage graphics, and the cursor is the ROM's sprite $AA, two 8x16 tiles
+    // from the intro graphics (graphics script 1). The intro's palettes (transition_screen_palettes, in bank 6) follow a 2-byte header.
+    public const string MedalsFileName = "Sprite_Medals.png", CursorFileName = "Sprite_Cursor.png";
+    public const int MedalWidth = 8, MedalHeight = 16, CursorSize = 16;
+    const int MedalTile = 0x0A, CursorSprite = 0xAA, IntroGraphicsEntry = 1, IntroBank = 6, IntroPalettes = 0xB335;
+
     const int SpriteBank = 1, SpriteBankAddress = 0x8000, SpriteTable = 0xB030, SpriteTable1Offset = 0x7F * 2;
     const int HorizontalFlip = 0x40, VerticalFlip = 0x80;
 
@@ -83,15 +89,20 @@ public class SpriteSheets {
     // Palettes are the 8 (4 background, then 4 sprite) of the stage the pattern tables belong to.
     // paletteOverrides gives a sprite palette for sprites the ROM draws with one (-1 for the palettes of the tiles).
     public Color[] RenderStrip(int[] codes, byte[] chr, byte[][] palettes, out int width, out int height, int[] paletteOverrides = null,
-        int cellWidth = CellWidth, int cellHeight = CellHeight, int originX = OriginX, int originY = OriginY) {
-        width = cellWidth * codes.Length;
+        int cellWidth = CellWidth, int cellHeight = CellHeight, int originX = OriginX, int originY = OriginY) =>
+        RenderSprites(codes.Select(Decode).ToArray(), chr, palettes, out width, out height, paletteOverrides, cellWidth, cellHeight, originX, originY);
+
+    // Renders sprites given as tiles, for the ones the ROM draws without a sprite definition.
+    public static Color[] RenderSprites(List<Tile>[] sprites, byte[] chr, byte[][] palettes, out int width, out int height, int[] paletteOverrides,
+        int cellWidth, int cellHeight, int originX, int originY) {
+        width = cellWidth * sprites.Length;
         height = cellHeight;
         var pixels = new Color[width * height];
         var drawn = new bool[pixels.Length];
 
-        for (int s = 0; s < codes.Length; s++) {
+        for (int s = 0; s < sprites.Length; s++) {
             // The NES draws earlier tiles in front of later ones.
-            foreach (var tile in Decode(codes[s])) {
+            foreach (var tile in sprites[s]) {
                 int paletteOverride = paletteOverrides?[s] ?? -1;
                 var palette = palettes[4 + (paletteOverride >= 0 ? paletteOverride : tile.Attribute & 3)];
                 int pattern = (tile.Index & 1) * 0x1000 + (tile.Index & 0xFE) * 16;
@@ -109,6 +120,30 @@ public class SpriteSheets {
             }
         }
         return pixels;
+    }
+
+    // Writes the sprites the game draws on every stage into outDir: the lives medals of the HUD (player 1's blue one and player 2's
+    // red one, from the player sprite palettes of Jungle, which the other stages share) and the player select cursor, a yellow
+    // falcon that the intro draws with the intro's sprite palette 1.
+    public static void ExportHud(byte[] prgRom, string outDir) {
+        var stageData = new StageData(prgRom);
+        var (stageChr, _) = stageData.BuildChr(0, new GraphicsScripts(prgRom));
+        var medal = new List<Tile> { new Tile(0, MedalTile, 0, 0) };
+        var medals = RenderSprites(new[] { medal, medal }, stageChr, stageData.GetPalettes(0), out int medalWidth, out int medalHeight,
+            new[] { 0, 1 }, MedalWidth, MedalHeight, 0, 0);
+        PngWriter.Save(Path.Combine(outDir, MedalsFileName), medals, medalWidth, medalHeight, 1);
+
+        var introChr = new byte[0x2000];
+        foreach (var block in new GraphicsScripts(prgRom).Decode(IntroGraphicsEntry))
+            for (int i = 0; i < block.Data.Length && block.PpuAddress + i < introChr.Length; i++) introChr[block.PpuAddress + i] = block.Data[i];
+        var introPalettes = new byte[8][];
+        for (int p = 0; p < 8; p++) {
+            int address = IntroPalettes + p * 4;
+            introPalettes[p] = new byte[] { 0x0F, prgRom[IntroBank * 0x4000 + address + 1 - 0x8000], prgRom[IntroBank * 0x4000 + address + 2 - 0x8000], prgRom[IntroBank * 0x4000 + address + 3 - 0x8000] };
+        }
+        var cursor = new SpriteSheets(prgRom).RenderStrip(new[] { CursorSprite }, introChr, introPalettes, out int cursorWidth, out int cursorHeight, null,
+            CursorSize, CursorSize, CursorSize / 2, CursorSize / 2);
+        PngWriter.Save(Path.Combine(outDir, CursorFileName), cursor, cursorWidth, cursorHeight, 1);
     }
 
     // Writes the sprite strips the game uses on a stage into outDir.

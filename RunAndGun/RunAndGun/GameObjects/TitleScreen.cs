@@ -35,7 +35,8 @@ namespace RunAndGun
         {
             _titleScreen = content.Load<Texture2D>("Sprites/TitleScreen");
             _font = font;
-            _cursor = content.Load<Texture2D>("Sprites/Cursor");
+            if (!RomData.TryLoadSprite(content, RomExtractor.Core.SpriteSheets.CursorFileName, out _cursor))
+                throw new InvalidOperationException("The menus need the cursor generated from your Contra (USA) ROM (" + RomExtractor.Core.SpriteSheets.CursorFileName + "). Restart the game and select the ROM when asked.");
         }
         public Game.GameState Update(GameTime gameTime, Game game)
         {

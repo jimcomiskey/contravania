@@ -39,7 +39,7 @@ namespace RunAndGun
         
         private System.Collections.Specialized.OrderedDictionary _portals = new System.Collections.Specialized.OrderedDictionary();
 
-        private Texture2D _playerLifeIcon;        
+        private Texture2D[] _playerLifeIcons;
         
         //public enum TileLayers { Display = 0, Collisions = 1 };
 
@@ -140,7 +140,14 @@ namespace RunAndGun
             TiledSharp.TmxMap tmx;
             string appDirectory = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
 
-            _playerLifeIcon = game.Content.Load<Texture2D>("Sprites/PlayerLifeIcon");
+            if (!RomData.TryLoadSprite(game.Content, RomExtractor.Core.SpriteSheets.MedalsFileName, out Texture2D medals))
+                throw new InvalidOperationException("The lives display needs the medal generated from your Contra (USA) ROM (" + RomExtractor.Core.SpriteSheets.MedalsFileName + "). Restart the game and select the ROM when asked.");
+            // The ROM has medals for two players (the second frame is player 2's); the other players' medals are the first one recolored.
+            _playerLifeIcons = new Texture2D[4];
+            _playerLifeIcons[0] = medals;
+            _playerLifeIcons[1] = medals;
+            for (int player = 3; player <= _playerLifeIcons.Length; player++)
+                _playerLifeIcons[player - 1] = TextureHelper.SwapPlayerColor(medals, player);
 
             if (game.CurrentGame == Game.GameType.Contra)
             {
@@ -768,10 +775,11 @@ namespace RunAndGun
             {
                 if (Players[i].LifeCount > 1)
                 {
-                    Texture2D currentPlayerLifeIcon = currentPlayerLifeIcon = TextureHelper.SwapPlayerColor(_playerLifeIcon, i + 1);
+                    Texture2D lifeIcon = _playerLifeIcons[Math.Min(i, _playerLifeIcons.Length - 1)];
+                    var medal = new Rectangle(i == 1 ? RomExtractor.Core.SpriteSheets.MedalWidth : 0, 0, RomExtractor.Core.SpriteSheets.MedalWidth, RomExtractor.Core.SpriteSheets.MedalHeight);
                     for (int j = 1; j <= Math.Min(Players[i].LifeCount, 5) - 1; j++)
                     {   
-                        spriteBatch.Draw(currentPlayerLifeIcon, new Rectangle(leftOffset + (i * 65) + ((j-1) * 12), 10, currentPlayerLifeIcon.Width, currentPlayerLifeIcon.Height), Color.White);
+                        spriteBatch.Draw(lifeIcon, new Rectangle(leftOffset + (i * 65) + ((j-1) * 12), 10, medal.Width, medal.Height), medal, Color.White);
                     }
                 }
             }
