@@ -55,6 +55,9 @@ namespace RunAndGun
         private TitleScreen _titleScreen;
 
         private bool gamePaused;
+        private readonly System.Diagnostics.Stopwatch _updateRateTimer = System.Diagnostics.Stopwatch.StartNew();
+        private int _updatesThisSecond;
+        private double _updatesPerSecond;
         public bool GamePaused { get { return gamePaused; } }
         //TextWriterTraceListener tr1 = new TextWriterTraceListener(System.IO.File.CreateText("Trace.txt"));
 
@@ -159,6 +162,14 @@ namespace RunAndGun
 
         protected override void Update(GameTime gameTime)
         {
+            _updatesThisSecond++;
+            if (_updateRateTimer.ElapsedMilliseconds >= 1000)
+            {
+                _updatesPerSecond = _updatesThisSecond * 1000.0 / _updateRateTimer.ElapsedMilliseconds;
+                _updatesThisSecond = 0;
+                _updateRateTimer.Restart();
+            }
+
             RomAudio.Update();
 
             if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || Microsoft.Xna.Framework.Input.Keyboard.GetState().IsKeyDown(Keys.Escape))
@@ -395,6 +406,7 @@ namespace RunAndGun
                             StageTile debugTile = _currentStage.getStageTileByGridPosition(debugCol, debugRow);
                             _font.DrawString(_spriteBatch, string.Format("TILE X{0} Y{1} S{2}.{3}", debugCol, debugRow, debugCol / 8, debugCol % 8), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 60), Color.Yellow);
                             _font.DrawString(_spriteBatch, debugTile?.CollisionType.ToString() ?? "off map", new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 80), Color.Yellow);
+                            _font.DrawString(_spriteBatch, string.Format("UPDATES/SEC {0:0.0}", _updatesPerSecond), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 100), Color.White);
                         }
 
                         break;

@@ -111,7 +111,7 @@ namespace RunAndGun.Actors
             ID = playerID;
             _spawnTimeRemaining = _spawnTime;
             JumpInProgress = true;
-            MaxGroundVelocity = 1.2f;
+            MaxGroundVelocity = 1.0f; // the ROM walks at exactly 1 px/frame
 
             // X, Y - Y velocity is 0.0 by default, and increases/decreases depending on if player is jumping or falling.
             Velocity = new Vector2(0.0f, 0.0f);
