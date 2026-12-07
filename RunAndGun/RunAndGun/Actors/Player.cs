@@ -1306,11 +1306,10 @@ namespace RunAndGun.Actors
                 gunAngle = 360 - gunAngle;
             }
 
-            // Bullets start where the ROM puts them, around the middle of the bullet.
+            // Bullets start where the ROM puts them, which is their center.
             Point offset = RomPlayer.BulletOffset(JumpInProgress, playerDirection == PlayerDirection.Left, _isProne, CurrentAim());
             Vector2 origin = SpriteOrigin();
-            float bulletRadius = gun.GunType == GunType.Standard ? 1 : 3;
-            Vector2 gunBarrelLocation = new Vector2(origin.X + offset.X - bulletRadius, origin.Y + offset.Y - bulletRadius);
+            Vector2 gunBarrelLocation = new Vector2(origin.X + offset.X, origin.Y + offset.Y);
 
             _pose.StartRecoil();
 

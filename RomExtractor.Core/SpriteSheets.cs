@@ -69,6 +69,13 @@ public class SpriteSheets {
 
     public static string PlayerFileName(int player) => $"Sprite_Player{player + 1}.png";
 
+    // The player's bullets, in cells of PlayerBulletCellSize whose center is the bullet's position: the regular bullet (the ROM's
+    // sprite $1E), the machine gun bullet ($1F, which is also the smallest spread bullet), the two larger spread bullets ($20 and $21,
+    // which the spread bullet grows into as it travels) and the hollow ring a bullet turns into when it hits something ($47).
+    public static readonly int[] PlayerBulletCodes = { 0x1E, 0x1F, 0x20, 0x21, 0x47 };
+    public const int PlayerBulletCellSize = 16, PlayerBulletFrame = 0, MachineGunBulletFrame = 1, SpreadBulletFrame = 1, SpreadBulletFrames = 3, BulletHitRingFrame = 4;
+    public const string PlayerBulletsFileName = "Sprite_PlayerBullets.png";
+
     // The cell of a sprite code in the player strip: rotated is the upside down version of $08-$0B and lowered is the one with the
     // torso a pixel down.
     public static int PlayerFrame(int code, bool rotated = false, bool lowered = false) {
@@ -202,6 +209,10 @@ public class SpriteSheets {
                 PlayerCellWidth, PlayerCellHeight, PlayerOriginX, PlayerOriginY);
             PngWriter.Save(Path.Combine(outDir, PlayerFileName(player)), pixels, width, height, 1);
         }
+
+        var bullets = sheets.RenderStrip(PlayerBulletCodes, chr, palettes, out int bulletWidth, out int bulletHeight, null,
+            PlayerBulletCellSize, PlayerBulletCellSize, PlayerBulletCellSize / 2, PlayerBulletCellSize / 2);
+        PngWriter.Save(Path.Combine(outDir, PlayerBulletsFileName), bullets, bulletWidth, bulletHeight, 1);
     }
 
     // Writes the sprite strips the game uses on a stage into outDir.

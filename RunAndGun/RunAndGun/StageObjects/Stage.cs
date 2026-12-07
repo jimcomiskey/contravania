@@ -854,6 +854,8 @@ namespace RunAndGun
                                 if (enemy.Health > 0)
                                     Projectiles[i].PlayHitSound();
                             }
+                            if (Projectiles[i].Active)
+                                AddExplosion(Projectiles[i].WorldPosition, RomPlayerBullets.HitRing(Projectiles[i].WorldPosition, this), GameSounds.None);
                             Projectiles[i].Active = false;
                         }
                     }
