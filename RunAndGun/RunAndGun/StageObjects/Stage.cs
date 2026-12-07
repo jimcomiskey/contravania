@@ -336,7 +336,8 @@ namespace RunAndGun
                         e = new Actors.Sniper(content, enemyLocation, this, tmxObject.Type, sniperAttribute, tmxObject.Properties["SpriteSheet"]);
                         break;
                     case "Turret":
-                        e = new Actors.Turret(content, enemyLocation, this, tmxObject.Type);
+                        int.TryParse(tmxObject.Properties.GetValueOrDefault("RomAttribute"), out int turretAttribute);
+                        e = new Actors.Turret(content, enemyLocation, this, tmxObject.Type, turretAttribute, tmxObject.Properties);
                         break;
                     case "BossBombTurret":
                         e = new Actors.BossBombTurret(content, enemyLocation, this, tmxObject.Type, tmxObject.Properties);

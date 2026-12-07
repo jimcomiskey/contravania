@@ -14,7 +14,6 @@ public static class TmxEnemies {
     static readonly Dictionary<int, Actor> Actors = new() {
         [2] = new("Panel", 32, 32),
         [3] = new("Capsule", 24, 14),
-        [4] = new("Turret", 32, 32),
         [5] = new("FootSoldier", 32, 48),
         [6] = new("Sniper", 24, 40),
         [7] = new("Cannon", 32, 32),
@@ -32,6 +31,12 @@ public static class TmxEnemies {
         BossSniperAttribute => (BossSniperRiseX, SniperDropY + BossSniperRiseY),
         _ => (0, SniperDropY)
     };
+
+    // The rotating gun is part of the background like the boss wall's turrets: the ROM redraws its super-tile, which is entry #$03
+    // (closed), #$04 (opening), #$05-#$10 (aiming at each of the 12 directions, starting with left) and #$16 (destroyed, the rock
+    // background) of the level's nametable update super-tiles (rotating_gun_routine_02, _03 and _06).
+    const int RotatingGunType = 4;
+    const int GunClosedTile = 3, GunOpeningTile = 4, GunFirstAimTile = 5, GunDestroyedTile = 0x16, AimDirections = 12;
 
     // Contravania only has artwork for three weapon pickups, so the other ROM weapons map to the closest one.
     // The real ROM weapon is kept in the RomWeapon property.
@@ -72,6 +77,7 @@ public static class TmxEnemies {
         var bossActors = new Dictionary<int, Actor> {
             [BossWall.BombTurretType] = BossActor("BossBombTurret", bossWall.HitBox(BossWall.BombTurretType)),
             [BossWall.PlatedDoorType] = BossActor("BossDoor", bossWall.HitBox(BossWall.PlatedDoorType)),
+            [RotatingGunType] = BossActor("Turret", bossWall.HitBox(RotatingGunType)),
         };
 
         var tilesets = new System.Text.StringBuilder();
@@ -102,6 +108,16 @@ public static class TmxEnemies {
             return $"<property name=\"Background\" value=\"{(jungle ? "Jungle" : "Wall")}\"/><property name=\"Column\" value=\"{col}\"/><property name=\"Row\" value=\"{row}\"/><property name=\"FrameGids\" value=\"{frames}\"/>";
         }
 
+        // FrameGids are the closed and opening gun, the gun aiming in each of the ROM's directions (0 is right, going clockwise) and the destroyed gun.
+        string RotatingGunProperties(EnemySpawns.Spawn s) {
+            int col = SuperTile(s.X), row = SuperTile(s.Y);
+            var tiles = new[] { GunClosedTile, GunOpeningTile }
+                .Concat(Enumerable.Range(0, AimDirections).Select(d => GunFirstAimTile + (d + AimDirections / 2) % AimDirections))
+                .Append(GunDestroyedTile);
+            string frames = string.Join(",", tiles.Select(t => UpdateTileGid(t, col)));
+            return $"<property name=\"Column\" value=\"{col}\"/><property name=\"Row\" value=\"{row}\"/><property name=\"FrameGids\" value=\"{frames}\"/>";
+        }
+
         // Each piece is "column,row,gid,collision,explosionX,explosionY", in the order the ROM draws them.
         string TunnelProperties(EnemySpawns.Spawn s) {
             var pieces = bossWall.Tunnel().Select(p => {
@@ -127,7 +143,11 @@ public static class TmxEnemies {
                     waiting.AppendLine($"   <properties>{item}{romProps}</properties>");
                     waiting.AppendLine("  </object>");
                 } else if (stageNumber == 0 && bossActors.TryGetValue(s.Type, out var boss)) {
-                    string bossProps = $"<property name=\"Health\" value=\"{bossWall.Health(s.Type)}\"/><property name=\"HitWidth\" value=\"{boss.Width}\"/><property name=\"HitHeight\" value=\"{boss.Height}\"/>" + (s.Type == BossWall.BombTurretType ? TurretProperties(s) : TunnelProperties(s));
+                    string bossProps = $"<property name=\"Health\" value=\"{bossWall.Health(s.Type)}\"/><property name=\"HitWidth\" value=\"{boss.Width}\"/><property name=\"HitHeight\" value=\"{boss.Height}\"/>" + s.Type switch {
+                        BossWall.BombTurretType => TurretProperties(s),
+                        RotatingGunType => RotatingGunProperties(s),
+                        _ => TunnelProperties(s)
+                    };
                     waiting.AppendLine($"  <object id=\"{id++}\" type=\"{boss.Name}\" gid=\"{gids[boss.Name]}\" x=\"{boss.X(s.X)}\" y=\"{boss.Y(s.Y)}\" width=\"{boss.Width}\" height=\"{boss.Height}\">");
                     waiting.AppendLine($"   <properties>{bossProps}{romProps}</properties>");
                     waiting.AppendLine("  </object>");
