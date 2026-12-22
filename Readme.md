@@ -36,8 +36,34 @@ Game can be played 1 player with a keyboard. Buttons:
 Direction pad - move character, point gun, and hit the deck
 'A' - fire weapon
 Space bar - jump
+Enter - start
+Escape - quit
 
-Game can be played with 1-4 players using XBox 360 Controllers. 
+# Gamepads
 
-Coming soon: ability to play using USB Gamepad. Using a USB adapter, you could play this game with an old school NES controller!
+Up to 4 players can play with gamepads. The layout follows the Nintendo convention,
+so the left face button fires and the right one jumps:
+
+| Action | Gamepad button | NES controller |
+|---|---|---|
+| Move, aim, duck | D-pad | D-pad |
+| Fire | A (or X) | B |
+| Jump | B | A |
+| Start | Start | Start |
+
+Select/Back does nothing; use Escape on the keyboard to quit.
+
+Tested with an "NES PC Game Pad" USB adapter (USB ID 1D57:0021) and an NES controller.
+
+Xbox controllers are supported too, and Windows allows up to 4 at once, for example
+wired controllers or several controllers paired with a wireless adapter. Players are
+assigned in the order Windows numbers the controllers. With an Xbox controller, jump is
+the B button and fire is A or X. Other controllers that Windows exposes as a standard
+gamepad should work the same way.
+
+Multi-port NES adapters (two or four NES controllers on one USB adapter) have not been tested.
+
+To see how an unfamiliar controller's buttons are being read, turn on `DisplayDebugInfo`
+in your `appsettings.local.json`. While playing, the top-left of the screen then lists the
+buttons the game sees and the controller's raw buttons, axes and hat.
 

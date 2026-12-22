@@ -433,9 +433,10 @@ namespace RunAndGun.Actors
                 CurrentInputState.DirectionLeft = true;
             if ((currentXBox360GamePadState.IsButtonDown(Buttons.DPadRight)) || (this.ID == 1 && currentKeyboardState.IsKeyDown(Keys.Right)) || (_currentUSBGGamePadState != null && _currentUSBGGamePadState.DirectionRight))
                 CurrentInputState.DirectionRight = true;
-            if ((currentXBox360GamePadState.IsButtonDown(Buttons.X)) || (this.ID == 1 && currentKeyboardState.IsKeyDown(Keys.A)) || (_currentUSBGGamePadState != null && _currentUSBGGamePadState.WeaponButtonPressed))
+            // Nintendo-style layout: the bottom/left face button (Xbox A, NES B) fires and the right one (Xbox B, NES A) jumps.
+            if ((currentXBox360GamePadState.IsButtonDown(Buttons.A)) || (currentXBox360GamePadState.IsButtonDown(Buttons.X)) || (this.ID == 1 && currentKeyboardState.IsKeyDown(Keys.A)) || (_currentUSBGGamePadState != null && _currentUSBGGamePadState.WeaponButtonPressed))
                 CurrentInputState.WeaponButtonPressed = true;
-            if ((currentXBox360GamePadState.IsButtonDown(Buttons.A)) || (this.ID == 1 && currentKeyboardState.IsKeyDown(Keys.Space)) || (_currentUSBGGamePadState != null && _currentUSBGGamePadState.JumpButtonPressed))
+            if ((currentXBox360GamePadState.IsButtonDown(Buttons.B)) || (this.ID == 1 && currentKeyboardState.IsKeyDown(Keys.Space)) || (_currentUSBGGamePadState != null && _currentUSBGGamePadState.JumpButtonPressed))
                 CurrentInputState.JumpButtonPressed = true;
             if ((currentXBox360GamePadState.IsButtonDown(Buttons.Start)) || (this.ID == 1 && currentKeyboardState.IsKeyDown(Keys.Enter)) || (_currentUSBGGamePadState != null && _currentUSBGGamePadState.StartButtonPressed))
                 CurrentInputState.StartButtonPressed = true;
