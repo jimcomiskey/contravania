@@ -57,6 +57,9 @@ namespace RunAndGun.GameObjects
         // The size of the area that hurts, when it is not the size of the image.
         public Point HitSize;
 
+        // The ROM's collision box code of the bullet, for the test against the player.
+        public int RomCollisionCode = RomPlayerBoxes.Bullet;
+
         public int Width()
         {
             return HitSize.X > 0 ? HitSize.X : Image().FrameWidth;

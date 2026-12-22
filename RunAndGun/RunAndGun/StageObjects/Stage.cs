@@ -416,6 +416,46 @@ namespace RunAndGun
 
             return null;
         }
+        public const int RomEmpty = 0, RomFloor = 1, RomWater = 2, RomSolid = 3;
+
+        // The ROM's collision code for the 16x16 cell at a world position. A tile is two cells high and the map only keeps what its top cell is,
+        // except for the half drop platform, which is empty above its floor; the cell under a floor or water surface is taken to be empty.
+        public int GetRomCollisionCode(float worldX, float worldY)
+        {
+            if (worldX < 0 || worldY < 0)
+                return RomEmpty;
+
+            StageTile tile = getStageTileByGridPosition((int)worldX / TileWidth, (int)worldY / TileHeight);
+            if (tile == null)
+                return RomEmpty;
+
+            bool topHalf = (int)worldY % TileHeight < TileHeight / 2;
+            if (tile.IsImpassable())
+                return RomSolid;
+
+            switch (tile.CollisionType)
+            {
+                case StageTile.TileCollisionType.Platform: return topHalf ? RomFloor : RomEmpty;
+                case StageTile.TileCollisionType.PlatformHalfDrop: return topHalf ? RomEmpty : RomFloor;
+                case StageTile.TileCollisionType.PlatformWater: return topHalf ? RomWater : RomEmpty;
+                default: return RomEmpty;
+            }
+        }
+
+        // True when there's something to land on below a player standing on cells at the given position, as the ROM requires to drop through a floor.
+        public bool HasRomCollisionBelow(float worldX, float feetY)
+        {
+            if (GetRomCollisionCode(worldX, feetY) == RomSolid)
+                return false;
+
+            for (int y = ((int)feetY / 16 + 1) * 16; y < MapHeight * TileHeight; y += 16)
+            {
+                if (GetRomCollisionCode(worldX, y) != RomEmpty)
+                    return true;
+            }
+            return false;
+        }
+
         public StageTile getStageTileByGridPosition(int x, int y)
         {
             for (int i = 0; i < StageTiles.Count; i++)
@@ -746,6 +786,58 @@ namespace RunAndGun
 
         private Texture2D _debugPixel;
 
+        private void FillDebug(SpriteBatch spriteBatch, Rectangle area, Color color)
+        {
+            if (_debugPixel == null)
+            {
+                _debugPixel = new Texture2D(spriteBatch.GraphicsDevice, 1, 1);
+                _debugPixel.SetData(new[] { Color.White });
+            }
+            spriteBatch.Draw(_debugPixel, new Rectangle(area.X - (int)CameraPosition.X, area.Y - (int)CameraPosition.Y, area.Width, area.Height), color);
+        }
+
+        private void OutlineDebug(SpriteBatch spriteBatch, Rectangle area, Color color)
+        {
+            FillDebug(spriteBatch, new Rectangle(area.Left, area.Top, area.Width, 1), color);
+            FillDebug(spriteBatch, new Rectangle(area.Left, area.Bottom - 1, area.Width, 1), color);
+            FillDebug(spriteBatch, new Rectangle(area.Left, area.Top, 1, area.Height), color);
+            FillDebug(spriteBatch, new Rectangle(area.Right - 1, area.Top, 1, area.Height), color);
+        }
+
+        // What the ROM tests: where each player's origin (yellow) has to be for an enemy, bullet or item to touch him (red, orange for items), and the
+        // spot under his feet (cyan) where the ground is looked for. The green outline is the box that keeps him out of walls.
+        public void DrawRomHitboxes(SpriteBatch spriteBatch)
+        {
+            foreach (Player player in Players)
+            {
+                if (!player.Visible)
+                    continue;
+
+                OutlineDebug(spriteBatch, player.BoundingBox(), Color.Lime * 0.6f);
+                FillDebug(spriteBatch, new Rectangle(player.FeetPoint.X, player.FeetPoint.Y, 1, 1), Color.Cyan);
+
+                foreach (Enemy enemy in ActiveEnemies)
+                {
+                    bool item = enemy is PlayerItem;
+                    if (!item && !enemy.CollisionIsHazardous)
+                        continue;
+                    Rectangle region = player.HitRegion(enemy.RomOrigin, enemy.RomCollisionCode);
+                    FillDebug(spriteBatch, region, (item ? Color.Orange : Color.Red) * 0.3f);
+                    OutlineDebug(spriteBatch, region, item ? Color.Orange : Color.Red);
+                    FillDebug(spriteBatch, new Rectangle((int)enemy.RomOrigin.X, (int)enemy.RomOrigin.Y, 1, 1), Color.White);
+                }
+
+                foreach (Projectile bullet in EnemyProjectiles)
+                {
+                    Rectangle region = player.HitRegion(bullet.WorldPosition, bullet.RomCollisionCode);
+                    FillDebug(spriteBatch, region, Color.Red * 0.3f);
+                    OutlineDebug(spriteBatch, region, Color.Red);
+                }
+
+                FillDebug(spriteBatch, new Rectangle(player.HitPoint.X - 1, player.HitPoint.Y - 1, 3, 3), Color.Yellow);
+            }
+        }
+
         // Impassable = red, Platform = green, HalfDrop = yellow, Water = blue, Stairs = magenta.
         private void DrawCollisionOverlay(SpriteBatch spriteBatch, Vector2 cameraPosition, int cameraTileIndex)
         {
@@ -900,10 +992,7 @@ namespace RunAndGun
                     {                    
                     for (int i = 0; i < EnemyProjectiles.Count; i++)
                     {
-                        rectangle1 = new Rectangle((int)EnemyProjectiles[i].WorldPosition.X -
-                            EnemyProjectiles[i].Width() / 2, (int)EnemyProjectiles[i].WorldPosition.Y -
-                            EnemyProjectiles[i].Height() / 2, EnemyProjectiles[i].Width(), EnemyProjectiles[i].Height());
-                        if (rectangle1.Intersects(playerBoundingBox))
+                        if (player.Hits(EnemyProjectiles[i].WorldPosition, EnemyProjectiles[i].RomCollisionCode))
                         {
                             player.Die(gameTime);
                             EnemyProjectiles[i].Active = false;
@@ -915,13 +1004,13 @@ namespace RunAndGun
                 {
                     if ((ActiveEnemies[i].CollisionIsHazardous && player.IsVulnerable()) || ActiveEnemies[i].GetType() == typeof(PlayerItem))
                     {
-                        rectangle1 = ActiveEnemies[i].BoundingBox();
+                        bool touching = player.Hits(ActiveEnemies[i].RomOrigin, ActiveEnemies[i].RomCollisionCode);
 
-                        if (rectangle1.Intersects(playerBoundingBox) && ActiveEnemies[i].CollisionIsHazardous)
+                        if (touching && ActiveEnemies[i].CollisionIsHazardous)
                         {
                             player.Die(gameTime);
                         }
-                        if (rectangle1.Intersects(playerBoundingBox) && ActiveEnemies[i].GetType() == typeof(PlayerItem))
+                        if (touching && ActiveEnemies[i].GetType() == typeof(PlayerItem))
                         {
                             // if item acquired is a Gun, equip it to the player.
                             if (((PlayerItem)ActiveEnemies[i]).Gun != null)

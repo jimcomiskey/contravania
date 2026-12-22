@@ -437,6 +437,10 @@ namespace RunAndGun
                             _currentStage.EnemyProjectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
                         }
 
+                        if (LaunchParameters.ContainsKey("DebugHitboxes") && LaunchParameters["DebugHitboxes"] == "true")
+                        {
+                            _currentStage.DrawRomHitboxes(_spriteBatch);
+                        }
                         if (this.LaunchParameters.ContainsKey("DisplayDebugInfo"))
                         {
                             _font.DrawString(_spriteBatch, _players[0].WorldPosition.X.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y), Color.Red);

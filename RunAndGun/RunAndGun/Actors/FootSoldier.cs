@@ -91,6 +91,10 @@ namespace RunAndGun.Actors
             get { return WorldPosition + SpriteOrigin; }
         }
 
+        public override Vector2 RomOrigin { get { return Origin; } }
+
+        public override int RomCollisionCode { get { return _crouching ? RomPlayerBoxes.CrouchingMan : RomPlayerBoxes.Man; } }
+
         // The ROM's box, cut off at the feet (16 pixels below the origin) so that the soldier stands on the platform.
         public override Rectangle BoundingBox(Vector2 proposedPosition)
         {

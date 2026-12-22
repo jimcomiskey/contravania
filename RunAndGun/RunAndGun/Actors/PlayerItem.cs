@@ -87,6 +87,10 @@ namespace RunAndGun.Actors
             get { return new Vector2(_x >> 8, _y >> 8); }
         }
 
+        public override Vector2 RomOrigin { get { return Origin; } }
+
+        public override int RomCollisionCode { get { return RomPlayerBoxes.Item; } }
+
         private void UpdatePosition()
         {
             WorldPosition = Origin - SpriteOrigin;
