@@ -19,6 +19,11 @@ public class StageData {
     const int GraphicsPointerTable = 0xC8E3;
     const int PaletteRecords = 0xD19E;
     const int PaletteColors = 0xD227;
+    const int PaletteCycleCounts = 0xD181;
+    const int Palette2Cycle = 0xD196;
+    const int LevelHeaders = 0xB319;
+    const int LevelHeaderBank = 2;
+    const int LevelHeaderSize = 32;
     const int AltGraphicsTable = 0xCD2C;
     const int AltGraphicsBank = 2;
 
@@ -49,6 +54,38 @@ public class StageData {
                 Fixed(PaletteColors + index * 3 + 2),
             };
         }
+        return result;
+    }
+
+    // Background palette animation. The game advances LEVEL_PALETTE_CYCLE every 8 frames (wrapping at the count below)
+    // and rewrites background palette 3 from the level header's four cycle indices, and background palette 2 (the red
+    // flashing lights) from the shared level_palette_2_index table.
+    public const int PaletteCycleFrames = 8;
+
+    byte LevelHeaderByte(int addr) => prg[LevelHeaderBank * 0x4000 + (addr - 0x8000)];
+
+    byte[] ColorsOf(int index) => new byte[] {
+        0x0F,
+        Fixed(PaletteColors + index * 3),
+        Fixed(PaletteColors + index * 3 + 1),
+        Fixed(PaletteColors + index * 3 + 2),
+    };
+
+    // Number of distinct palette states the stage's background cycles through (4, or 3 for Waterfall).
+    public int PaletteCycleCount(int stage) => Fixed(PaletteCycleCounts + stage);
+
+    // Returns background palettes 0-3 for one state of the cycle. The level header (bank 2) holds the palettes in effect
+    // until the alternate-graphics screen; past it the game switches to the $D19E record (altGraphics).
+    public byte[][] GetBackgroundPalettes(int stage, int cycle, bool altGraphics = false) {
+        int header = LevelHeaders + stage * LevelHeaderSize;
+        int record = PaletteRecords + stage * 15;
+        var result = new byte[4][];
+        for (int p = 0; p < 4; p++) result[p] = ColorsOf(altGraphics ? Fixed(record + 7 + p) : LevelHeaderByte(header + 16 + p));
+        result[3] = ColorsOf(altGraphics ? Fixed(record + 3 + cycle) : LevelHeaderByte(header + 12 + cycle));
+
+        // The final level never cycles palette 2, and levels 2-7 stop once the alternate graphics have loaded.
+        bool flashingLights = stage != 7 && (stage == 0 || !altGraphics);
+        if (flashingLights) result[2] = ColorsOf(Fixed(Palette2Cycle + cycle));
         return result;
     }
 

@@ -32,8 +32,8 @@ namespace RunAndGun
         private List<Texture2D> _backgroundTileSource = new List<Texture2D>();
 
         private int _tileSourceCurrentFrame = 0;
-        private int _elapsedTime;
-        private int _frameTime = 180;
+        private int _tileSourceFrameUpdates;
+        private int _tileSourceFrameTicks = 1;
 
         //private Dictionary<string, Stage> portals;
         
@@ -149,9 +149,29 @@ namespace RunAndGun
 
             Trace.TraceInformation("Tmx file located: {0}", tmxFile);
             tmx = new TiledSharp.TmxMap(tmxFile);
-            using (FileStream tilesetStream = File.OpenRead(tmx.Tilesets[0].Image.Source))
+            string tilesetPath = tmx.Tilesets[0].Image.Source;
+            if (tmx.Properties.TryGetValue("TilesetFrames", out string tilesetFrames))
             {
-                _backgroundTileSource.Add(Texture2D.FromStream(game.GraphicsDevice, tilesetStream));
+                // The ROM cycles the background palettes; the export has one tileset image per cycle state.
+                var loaded = new Dictionary<string, Texture2D>();
+                foreach (string frame in tilesetFrames.Split(','))
+                {
+                    if (!loaded.TryGetValue(frame, out Texture2D frameTexture))
+                    {
+                        using (FileStream frameStream = File.OpenRead(Path.Combine(Path.GetDirectoryName(tilesetPath), frame)))
+                            frameTexture = Texture2D.FromStream(game.GraphicsDevice, frameStream);
+                        loaded[frame] = frameTexture;
+                    }
+                    _backgroundTileSource.Add(frameTexture);
+                }
+                _tileSourceFrameTicks = int.Parse(tmx.Properties["TilesetFrameTicks"]);
+            }
+            else
+            {
+                using (FileStream tilesetStream = File.OpenRead(tilesetPath))
+                {
+                    _backgroundTileSource.Add(Texture2D.FromStream(game.GraphicsDevice, tilesetStream));
+                }
             }
             Trace.TraceInformation("Tmx file loaded.");
             _screenTileWidth = 8;
@@ -749,13 +769,11 @@ namespace RunAndGun
         public void Update(CVGameTime gameTime, List<Player> players)
         {
 
-            _elapsedTime += (int)gameTime.ElapsedGameTime.TotalMilliseconds;
-
-            if (_elapsedTime > _frameTime)
+            // The game's update rate is fixed, so count updates rather than milliseconds to keep the ROM's 8-frame step exact.
+            if (++_tileSourceFrameUpdates >= _tileSourceFrameTicks)
             {
-                _tileSourceCurrentFrame++;
-                _elapsedTime = 0;
-                if (_tileSourceCurrentFrame == _backgroundTileSource.Count)
+                _tileSourceFrameUpdates = 0;
+                if (++_tileSourceCurrentFrame >= _backgroundTileSource.Count)
                     _tileSourceCurrentFrame = 0;
             }
 

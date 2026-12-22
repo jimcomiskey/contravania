@@ -33,28 +33,46 @@ public static class TmxExporter {
 
         var stage = layout.Load(stageNumber);
         var (chr, _) = stageData.BuildChr(stageNumber, scripts);
-        var palettes = stageData.GetPalettes(stageNumber)[..4];
-
         string name = StageData.Names[stageNumber];
         string tilesetFile = $"{name}_SuperTiles.png";
-        var tileset = StageLayout.RenderTileset(stage, chr, palettes, 1, TilesetColumns, out int tw, out int th);
         // Past the alternate-graphics screen the game's CHR changes, so those screens use a second copy of the
         // super-tiles (gid + tileCount) rendered with the altered CHR.
         int baseTileCount = stage.Tiles.Length;
         var altChr = stage.Vertical || stage.Indoor ? null : stageData.ApplyAltGraphics(stageNumber, chr);
-        if (altChr != null) {
-            var altTileset = StageLayout.RenderTileset(stage, altChr, palettes, 1, TilesetColumns, out _, out int altHeight);
-            tileset = tileset.Concat(altTileset).ToArray();
-            th += altHeight;
+
+        // One tileset image per state of the game's background palette cycle; identical states share a file.
+        int cycleCount = stageData.PaletteCycleCount(stageNumber);
+        var frameFiles = new List<string>();
+        var frameImages = new List<Color[]>();
+        int tw = 0, th = 0;
+        for (int cycle = 0; cycle < cycleCount; cycle++) {
+            var tileset = StageLayout.RenderTileset(stage, chr, stageData.GetBackgroundPalettes(stageNumber, cycle), 1, TilesetColumns, out tw, out th);
+            if (altChr != null) {
+                var altTileset = StageLayout.RenderTileset(stage, altChr, stageData.GetBackgroundPalettes(stageNumber, cycle, true), 1, TilesetColumns, out _, out int altHeight);
+                tileset = tileset.Concat(altTileset).ToArray();
+                th += altHeight;
+            }
+            int same = -1;
+            for (int i = 0; i < frameImages.Count && same < 0; i++)
+                if (System.Runtime.InteropServices.MemoryMarshal.AsBytes(frameImages[i].AsSpan()).SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(tileset.AsSpan()))) same = i;
+            if (same >= 0) {
+                frameFiles.Add(frameFiles[same]);
+            } else {
+                string file = cycle == 0 ? tilesetFile : $"{name}_SuperTiles{cycle}.png";
+                PngWriter.Save(Path.Combine(outDir, file), tileset, tw, th, 1);
+                frameFiles.Add(file);
+            }
+            frameImages.Add(tileset);
         }
-        PngWriter.Save(Path.Combine(outDir, tilesetFile), tileset, tw, th, 1);
 
         var spawns = new EnemySpawns(prgRom);
         var grid = StageLayout.BuildGrid(stage, out int cols, out int rows);
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         sb.AppendLine($"<map version=\"1.0\" orientation=\"orthogonal\" width=\"{cols}\" height=\"{rows}\" tilewidth=\"32\" tileheight=\"32\">");
-        sb.AppendLine($" <properties><property name=\"SoldierGenerationTimer\" value=\"{spawns.SoldierGenerationTimer(stageNumber)}\"/></properties>");
+        // TilesetFrames lists the tileset image of each palette cycle state, in order; it is omitted when the stage's background never changes.
+        string frames = frameFiles.Distinct().Count() > 1 ? $"<property name=\"TilesetFrames\" value=\"{string.Join(",", frameFiles)}\"/><property name=\"TilesetFrameTicks\" value=\"{StageData.PaletteCycleFrames}\"/>" : "";
+        sb.AppendLine($" <properties><property name=\"SoldierGenerationTimer\" value=\"{spawns.SoldierGenerationTimer(stageNumber)}\"/>{frames}</properties>");
         sb.AppendLine($" <tileset firstgid=\"1\" name=\"{name}SuperTiles\" tilewidth=\"32\" tileheight=\"32\" tilecount=\"{th / 32 * TilesetColumns}\" columns=\"{TilesetColumns}\">");
         sb.AppendLine($"  <image source=\"{tilesetFile}\" width=\"{tw}\" height=\"{th}\"/>");
         sb.AppendLine(" </tileset>");
