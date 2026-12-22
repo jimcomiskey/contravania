@@ -1,8 +1,15 @@
 # Getting Started
 
-Opening this solution requires MonoGame 3.6 for Visual Studio, which can be downloaded here:
+The game targets .NET 9 and uses MonoGame (DesktopGL) from NuGet, so no MonoGame
+installer or Visual Studio extension is needed. Install the .NET 9 SDK, then:
 
-http://www.monogame.net/2017/03/01/monogame-3-6/
+```
+dotnet tool restore
+dotnet build RunAndGun/RunAndGun/Contravania.csproj
+```
+
+All Contra game data is read at runtime from your own Contra (USA) ROM, which the
+game prompts for on first launch. No ROM data is stored in this repository.
 
 # Playing the Game
 
