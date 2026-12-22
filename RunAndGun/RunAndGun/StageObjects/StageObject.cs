@@ -47,20 +47,21 @@ namespace RunAndGun
 
         public virtual void Draw(SpriteBatch spriteBatch)
         {
-#if DEBUG
-            Rectangle boundingbox = this.CollisionBox().Value;
-            Texture2D txt = new Texture2D(spriteBatch.GraphicsDevice, boundingbox.Width, boundingbox.Height);
-
-            Color[] data = new Color[txt.Width * txt.Height];
-
-            for (int i = 0; i < data.Length; i++)
+            if (CurrentStage.Game.LaunchParameters.ContainsKey("DebugBounds") && CurrentStage.Game.LaunchParameters["DebugBounds"] == "true")
             {
-                data[i].B = 255;
-            }
+                Rectangle boundingbox = this.CollisionBox().Value;
+                Texture2D txt = new Texture2D(spriteBatch.GraphicsDevice, boundingbox.Width, boundingbox.Height);
 
-            txt.SetData(data);
-            spriteBatch.Draw(txt, new Vector2(boundingbox.X - CurrentStage.CameraPosition.X, boundingbox.Y - CurrentStage.CameraPosition.Y), Color.White);
-#endif 
+                Color[] data = new Color[txt.Width * txt.Height];
+
+                for (int i = 0; i < data.Length; i++)
+                {
+                    data[i] = Color.Blue;
+                }
+
+                txt.SetData(data);
+                spriteBatch.Draw(txt, new Vector2(boundingbox.X - CurrentStage.CameraPosition.X, boundingbox.Y - CurrentStage.CameraPosition.Y), Color.White);
+            }
 
             if (Active == true && Texture != null)
                 spriteBatch.Draw(Texture, new Rectangle((int)ScreenPosition.X, (int)ScreenPosition.Y, (int)Texture.Width, (int)Texture.Height), Color.White);

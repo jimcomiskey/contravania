@@ -1,294 +1,230 @@
-﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Audio;
 using RunAndGun.Animations;
 using RunAndGun.GameObjects;
 using RunAndGun.Helpers;
-using RunAndGun;
 
 namespace RunAndGun.Actors
 {
-    public class Cannon : Enemy
+    /// <summary>
+    /// The wall cannon (the ROM's red turret). It is part of the background: the ROM redraws its super-tile to raise it out of
+    /// the ground, aim it and finally destroy it, so this actor only swaps the stage tile and fires the bullets. Timings (in 60Hz
+    /// frames), muzzle positions and aim limits come from the ROM's red_turret routines.
+    /// </summary>
+    class Cannon : Enemy
     {
+        private enum Routine { WaitingForPlayer, Emerging, Aiming, Retracting }
 
-        public enum EnemyCannonSpriteTypes
-        {
-            EmergeOne = 0, 
-            EmergeTwo = 1, 
-            GunNeutral = 2,
-            GunHigh = 3, 
-            GunUp = 4
-        }
+        private const double Frame = 1000.0 / 60;
+        private const int ActivateScreenX = 0xF0, ShutDownScreenX = 0x30;
+        private const int EmergeFrameDelay = 4, FirstAttackDelay = 0x28, AimDelay = 0x10, BulletDelay = 0x10, RestDelay = 0x50;
+        private const int BulletsPerBurst = 3;
+        // The ROM aims in 12 directions, starting with 0 at the right and going clockwise. The cannon only uses left, up left and up up left.
+        private const int AimDirections = 12, AimLeft = 6, AimUpUpLeft = 8;
+        // Where a bullet starts relative to the center of the cannon for each aim (red_turret_bullet_offset_tbl).
+        private static readonly int[] MuzzleX = { -14, -14, -8 };
+        private static readonly int[] MuzzleY = { 0, -8, -16 };
+        // The ROM only fires if the player is no lower than this far below the cannon and is to its left.
+        private const int FiringRangeBelow = 0x20;
+        // The ROM's bullet speed code 5.
+        private const float BulletSpeed = 1.625f;
 
-        private enum _currentAction
-        {
-            Loading = 0,
-            Shooting = 1
-        };
+        // FrameGids: the 4 emerging tiles (the first is the empty background, the last aims left), then aiming up left and up up left.
+        private const int EmptyFrame = 0, EmergeFrames = 4, AimLeftFrame = 3;
 
-        private const double _emergeTime = 50;
-        private const double _reloadTime = 3000;        
-        private const double _recoveryTime = 250;
+        private readonly int _hitBoxWidth;
+        private readonly int _hitBoxHeight;
+        private readonly int _column;
+        private readonly int _row;
+        private readonly int[] _frameGids;
+        private readonly EnemyGun _gun;
 
-        private int _emergeStatus = 0;
-        private int _shotsRemaining = 0;
-        private double _emergeTimeRemaining = 0;
-        private double _reloadTimeRemaining = 500;        
-        private double _recoveryTimeRemaining = 0;
+        private Routine _routine = Routine.WaitingForPlayer;
+        private double _elapsed;
+        private int _delay;
+        private int _frame;
+        private int _aim = AimLeft;
+        private int _attackDelay;
+        private int _bulletsRemaining;
 
-        private EnemyGun _gun;
-        Texture2D projectileTexture;
-
-        private int _targetClockAngle;
-
-        List<PlayerSpriteCollection> spritecollectionlist;
-
-        // "glowing" animation variables
-        private const int FrameTime = 100;
-        private int _elapsedTime;
-        private bool _animatingforward;
-        private int _currentFrame;
-
-
-        public Cannon(ContentManager content, Vector2 position, Stage stage, string enemytype)
+        public Cannon(ContentManager content, Vector2 position, Stage stage, string enemytype, IDictionary<string, string> properties)
             : base(content, position, stage, enemytype)
         {
-            PlayerSpriteCollection spritecollection;
-            spritecollectionlist = new List<PlayerSpriteCollection>();
-            Texture2D cannonTileset = content.Load<Texture2D>("Sprites/Enemies/Cannon");
+            _health = int.Parse(properties["Health"]) * Projectile.DefaultDamage;
+            _hitBoxWidth = int.Parse(properties["HitWidth"]);
+            _hitBoxHeight = int.Parse(properties["HitHeight"]);
+            _column = int.Parse(properties["Column"]);
+            _row = int.Parse(properties["Row"]);
+            _frameGids = properties["FrameGids"].Split(',').Select(int.Parse).ToArray();
 
-            spritecollection = new PlayerSpriteCollection();
-            spritecollection.Initialize(TextureHelper.SwapColor(cannonTileset, new Color(192, 32, 0), new Color(184, 28, 12)), position, 5, Color.White, 1f);
-            spritecollectionlist.Add(spritecollection);
-
-            spritecollection = new PlayerSpriteCollection();
-            spritecollection.Initialize(TextureHelper.SwapColor(cannonTileset, new Color(192, 32, 0), new Color(228, 68, 52)), position, 5, Color.White, 1f);
-            spritecollectionlist.Add(spritecollection);
-
-            spritecollection = new PlayerSpriteCollection();
-            spritecollection.Initialize(cannonTileset, position, 5, Color.White, 1f);
-            spritecollectionlist.Add(spritecollection);
-
+            // Bullets and the player only touch the cannon once it has risen.
+            VulnerableToBullets = false;
             CollisionIsHazardous = false;
 
-            _health = 15;
+            RomEffects.InitializeExplosion(ExplosionAnimation, content, properties, position, CurrentStage);
+            ExplosionSound = GameSounds.Explosion2;
 
-            _currentFrame = 0;
-            _animatingforward = true;
+            _gun = new EnemyGun(this, RomEffects.Load(content, properties));
+        }
 
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), position, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
-            ExplosionSound = content.Load<SoundEffect>("Sounds/Explosion1");
+        // The center of the 32x32 super-tile the cannon is drawn in.
+        private Vector2 CannonCenter
+        {
+            get { return new Vector2(_column * CurrentStage.TileWidth + CurrentStage.TileWidth / 2, _row * CurrentStage.TileHeight + CurrentStage.TileHeight / 2); }
+        }
 
-            projectileTexture = content.Load<Texture2D>("Sprites/Projectiles/basicbullet");
-
-            _gun = new EnemyGun(this, projectileTexture);
+        private float ScreenX
+        {
+            get { return CannonCenter.X - CurrentStage.CameraPosition.X; }
         }
 
         public override Rectangle BoundingBox(Vector2 proposedPosition)
         {
-            int iBoundingBoxTopOffset;
-            int iBoundingBoxBottomOffset;
-            int iBoundingBoxLeftOffset;
-            int iBoundingBoxRightOffset;
-
-            iBoundingBoxTopOffset = 0;
-            iBoundingBoxBottomOffset = 0;
-            iBoundingBoxLeftOffset = 0;
-            iBoundingBoxRightOffset = 0;
-
             EnemyMoveSpeed = 0.0f;
-
-            return new Rectangle((int)proposedPosition.X + iBoundingBoxLeftOffset, (int)proposedPosition.Y + iBoundingBoxTopOffset, spritecollectionlist[0].FrameWidth - iBoundingBoxRightOffset, spritecollectionlist[0].FrameHeight - iBoundingBoxBottomOffset - iBoundingBoxTopOffset);
+            return new Rectangle((int)proposedPosition.X, (int)proposedPosition.Y, _hitBoxWidth, _hitBoxHeight);
         }
 
-        private Vector2 GunBarrelLocation()
+        public override void ApplyPhysics(CVGameTime gameTime)
         {
-            Vector2 newLocation = new Vector2(this.BoundingBox().Center.X, this.BoundingBox().Center.Y);
-
-            if (this.direction == Player.PlayerDirection.Left)
-            {                    
-                if (_targetClockAngle == 10 || _targetClockAngle == 2)
-                    newLocation += new Vector2(-17, -8);
-                else if (_targetClockAngle == 11 || _targetClockAngle == 1)
-                    newLocation += new Vector2(-10, -17);
-                else
-                    newLocation += new Vector2(-12, -1);
-            }
-            else
-            {
-                if (_targetClockAngle == 10 || _targetClockAngle == 2)
-                    newLocation += new Vector2(17, -8);
-                else if (_targetClockAngle == 11 || _targetClockAngle == 1)
-                    newLocation += new Vector2(10, -17);
-                else
-                    newLocation += new Vector2(12, -1);
-            }
-
-
-            return newLocation;
-        }
-
-        public override void Move(CVGameTime gameTime)
-        {
-            if (_emergeStatus == 0 && SpawnConditionsMet())
-            {
-                _emergeStatus = 1;
-                _emergeTimeRemaining = _emergeTime;
-            }
-            else if (_emergeStatus == 1 || _emergeStatus == 2)
-            {
-                 if (_emergeTimeRemaining > 0)
-                {
-                    _emergeTimeRemaining -= gameTime.ElapsedGameTime.Milliseconds;
-                    if (_emergeTimeRemaining <= 0)
-                    {
-                        _emergeStatus++;
-                        _emergeTimeRemaining = _emergeTime + Math.Abs(_emergeTimeRemaining);
-                    }
-                }
-            }
-            else if (_emergeStatus == 3)
-            {
-                if (_reloadTimeRemaining > 0)
-                {
-                    _reloadTimeRemaining -= gameTime.ElapsedGameTime.TotalMilliseconds;
-
-                    if (_reloadTimeRemaining <= 0)
-                    {
-                        _shotsRemaining = 3;
-                    }
-
-                }
-                if (_reloadTimeRemaining <= 0)
-                {
-                    if (_shotsRemaining > 0)
-                    {
-                        var elapsedTime = gameTime.ElapsedGameTime.TotalMilliseconds;
-
-                        //if (_recoilTimeRemaining > 0)
-                        //{
-                        //    _recoilTimeRemaining -= elapsedTime;
-                        //    if (_recoilTimeRemaining < 0)
-                        //    {
-                        //        _recoilTimeRemaining = 0;
-                        //        _recoveryTimeRemaining += _recoilTimeRemaining;
-                        //        elapsedTime = _recoilTimeRemaining * -1; // keep the difference to carry into recovery time to be decreased
-                        //    }
-                        //    else
-                        //    {
-                        //        elapsedTime = 0f;
-                        //    }
-                        //}
-                        if (_recoveryTimeRemaining > 0)
-                        {
-                            _recoveryTimeRemaining -= elapsedTime;
-                        }
-
-                        if (//_recoilTimeRemaining <= 0 && 
-                            _recoveryTimeRemaining <= 0)
-                        {
-                            // target
-                            Player nearestPlayer = (Player)TargetingLogic.FindNearest(this.BoundingBox().Center.ToVector(), CurrentStage.Players);
-
-                            // aim                            
-                            _targetClockAngle = TargetingLogic.FindClockPosition(this.BoundingBox().Center.ToVector(), nearestPlayer.BoundingBox().Center.ToVector());
-
-                            if (_targetClockAngle >= 9 && _targetClockAngle <= 11)
-                            {
-                                // fire
-                                _gun.AddProjectile(this.CurrentStage, GunBarrelLocation(), _targetClockAngle * 30, 1.2f);
-                                _shotsRemaining--;
-                            }
-
-                            _recoveryTimeRemaining = _recoveryTime;
-                        }
-
-                    }
-                    else
-                    {
-                        // out of shots, time to reload
-                        _reloadTimeRemaining = _reloadTime;
-                    }
-                }
-            }
-        }
-
-        public override bool SpawnConditionsMet()
-        {
-            return (CurrentStage.ScreenCoordinates().Contains(BoundingBox()));            
         }
 
         protected override void UpdateAnimations(CVGameTime gameTime)
         {
-
-            _elapsedTime += (int)gameTime.ElapsedGameTime.TotalMilliseconds;
-
-            if (_elapsedTime > FrameTime)
-            {
-                // Move to the next frame
-                if (_animatingforward)
-                {
-                    _currentFrame++;
-                    if (_currentFrame == spritecollectionlist.Count)
-                    {
-                        _currentFrame = spritecollectionlist.Count - 1;
-                        _animatingforward = false;
-
-                    }
-                }
-                else
-                {
-                    _currentFrame--;
-                    if (_currentFrame == 0)
-                    {
-
-                        _animatingforward = true;
-
-                        _currentFrame = 0;
-
-                    }
-                }
-
-                // Reset the elapsed time to zero
-                _elapsedTime = 0;
-            }
-
-            foreach (PlayerSpriteCollection psc in spritecollectionlist)
-                psc.ScreenPosition = ScreenPosition;
         }
 
-        public override void Draw(SpriteBatch spriteBatch)
+        public override void Move(CVGameTime gameTime)
         {
-            base.Draw(spriteBatch);
+            if (IsDead)
+                return;
 
-            EnemyCannonSpriteTypes e;
-
-            if (_emergeStatus > 0 && _emergeStatus < 3)
+            _elapsed += gameTime.ElapsedGameTime.TotalMilliseconds;
+            while (_elapsed >= Frame && !IsDead && Active)
             {
-                spritecollectionlist[_currentFrame].Draw(spriteBatch, this.direction, 1f, _emergeStatus-1);
+                _elapsed -= Frame;
+                Tick();
             }
-            else
-            {
-                if (_targetClockAngle == 3 || _targetClockAngle == 9)
-                    e = EnemyCannonSpriteTypes.GunNeutral;
-                else if (_targetClockAngle == 10 || _targetClockAngle == 2)
-                    e = EnemyCannonSpriteTypes.GunHigh;
-                else if (_targetClockAngle == 11 || _targetClockAngle == 12)
-                    e = EnemyCannonSpriteTypes.GunUp;
-                else
-                    e = EnemyCannonSpriteTypes.GunNeutral;
-
-                spritecollectionlist[_currentFrame].Draw(spriteBatch, this.direction, 1f, (int)e);
-            }
-            
         }
 
+        private void Draw(int frame)
+        {
+            CurrentStage.ReplaceTile(_column, _row, _frameGids[frame]);
+        }
 
+        // The frame that draws the cannon aiming in direction 6 (left) to 8 (up up left).
+        private static int AimFrame(int aim)
+        {
+            return aim == AimLeft ? AimLeftFrame : EmergeFrames + aim - AimLeft - 1;
+        }
 
+        // One 60Hz frame of red_turret_routine_01 to red_turret_routine_04.
+        private void Tick()
+        {
+            switch (_routine)
+            {
+                case Routine.WaitingForPlayer:
+                    if (ScreenX >= ActivateScreenX)
+                        return;
+                    _delay = 1;
+                    _frame = 0;
+                    _routine = Routine.Emerging;
+                    break;
+
+                case Routine.Emerging:
+                    if (--_delay != 0)
+                        return;
+                    _delay = EmergeFrameDelay;
+                    Draw(_frame);
+                    if (++_frame < EmergeFrames)
+                        return;
+                    VulnerableToBullets = true;
+                    _attackDelay = FirstAttackDelay;
+                    _bulletsRemaining = BulletsPerBurst - 1;
+                    _delay = AimDelay;
+                    _routine = Routine.Aiming;
+                    break;
+
+                case Routine.Aiming:
+                    if (ScreenX < ShutDownScreenX)
+                    {
+                        VulnerableToBullets = false;
+                        _frame = EmergeFrames - 2;
+                        _delay = 1;
+                        _routine = Routine.Retracting;
+                        return;
+                    }
+                    if (--_delay == 0)
+                    {
+                        _delay = AimDelay;
+                        TurnTowardsPlayer();
+                    }
+                    if (--_attackDelay != 0)
+                        return;
+                    Fire();
+                    break;
+
+                case Routine.Retracting:
+                    if (--_delay != 0)
+                        return;
+                    _delay = EmergeFrameDelay;
+                    Draw(_frame);
+                    if (--_frame >= 0)
+                        return;
+                    Active = false;
+                    break;
+            }
+        }
+
+        // The ROM moves the cannon one direction closer to the player's, within the directions it can aim.
+        private void TurnTowardsPlayer()
+        {
+            Player nearestPlayer = (Player)TargetingLogic.FindNearest(CannonCenter, CurrentStage.Players);
+            // The ROM's directions start at the right and the clock's at the top.
+            int target = (TargetingLogic.FindClockPosition(CannonCenter, nearestPlayer.BoundingBox().Center.ToVector()) + AimDirections - 3) % AimDirections;
+            target = target > AimUpUpLeft ? AimUpUpLeft : target < AimLeft ? AimLeft : target;
+            if (target == _aim)
+                return;
+
+            _aim += target > _aim ? 1 : -1;
+            Draw(AimFrame(_aim));
+        }
+
+        private bool PlayerInFiringRange()
+        {
+            Player nearestPlayer = (Player)TargetingLogic.FindNearest(CannonCenter, CurrentStage.Players);
+            Vector2 player = nearestPlayer.BoundingBox().Center.ToVector();
+            return CannonCenter.Y + FiringRangeBelow >= player.Y && CannonCenter.X >= player.X;
+        }
+
+        // A burst is 3 bullets BulletDelay frames apart, followed by a rest.
+        private void Fire()
+        {
+            _attackDelay = BulletDelay;
+            if (--_bulletsRemaining < 0)
+            {
+                _bulletsRemaining = BulletsPerBurst - 1;
+                _attackDelay = RestDelay;
+            }
+
+            if (!PlayerInFiringRange())
+                return;
+
+            Vector2 start = CannonCenter + new Vector2(MuzzleX[_aim - AimLeft], MuzzleY[_aim - AimLeft]);
+            int clockPosition = (_aim + 3) % AimDirections;
+            _gun.AddProjectile(CurrentStage, start, clockPosition * 30, BulletSpeed);
+        }
+
+        public override void Die(CVGameTime gameTime)
+        {
+            if (IsDead)
+                return;
+
+            IsDead = true;
+            Active = false;
+            Draw(EmptyFrame);
+            CurrentStage.AddExplosion(CannonCenter - new Vector2(16, 16), ExplosionAnimation.CreateCopy(), ExplosionSound);
+        }
     }
 }

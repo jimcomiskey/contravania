@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Audio;
@@ -14,7 +15,11 @@ namespace RunAndGun
     // Command Line Arguments:
     //
     // [/StartupGame:TitleScreen||Contra||ContraVania]
-    // [/PlayerStartingPosition:[X]
+    // [/PlayerStartingPosition:[X] - pixels added to the default start (one column in)
+    // PlayerCount - number of players (1-4), instead of the number picked on the title screen
+    // LifeCount - starting lives per player, default 3
+    // PlayerStartingLevel - ROM stage number for Contra, default 0 (Jungle); 4 = Snow Field
+
     // WindowedMode
     // StartupStage
     // DoNotSpawnEnemies - when setting is present, do not spawn enemies
@@ -39,15 +44,13 @@ namespace RunAndGun
         private ContentManager _worldContent;
 
         private SpriteBatch _spriteBatch;
-        private Matrix _spriteScale;
+        private RenderTarget2D _renderTarget;
 
         //Player player1;
         private List<Player> _players;
         private Stage _currentStage;
-        private SoundEffect _soundGamePause;
-
         // The font used to display UI elements
-        private SpriteFont _font;
+        private BitmapFont _font;
         //private Texture2D titleScreen;
         private TitleScreen _titleScreen;
 
@@ -59,11 +62,15 @@ namespace RunAndGun
         {
             CurrentGameState = GameState.TitleScreen;
 
+            IsFixedTimeStep = true;
+            TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
+
             _graphics = new GraphicsDeviceManager(this);
-            // Monogame's workaround to have backwards compatibility with XNA. 
-            // per their documentation, they encourage setting this to false and updating codebase to support the
-            // "modern style of pixel addressing".
-            _graphics.PreferHalfPixelOffset = true;
+            _graphics.GraphicsProfile = GraphicsProfile.HiDef;
+            _graphics.PreferredBackBufferWidth = 1024;
+            _graphics.PreferredBackBufferHeight = 768;
+            _graphics.IsFullScreen = true;
+            _graphics.ApplyChanges();
 
             // Non-World-Specific Game Content: Player sprite, Generic sound effects, etc.
             Content.RootDirectory = "Content";
@@ -107,7 +114,9 @@ namespace RunAndGun
             {
                 _graphics.PreferredBackBufferWidth = 768;
                 _graphics.PreferredBackBufferHeight = 720;
+                _graphics.IsFullScreen = false;
                 Window.AllowUserResizing = true;
+                _graphics.ApplyChanges();
             }
 
             if (LaunchParameters.ContainsKey("LifeCount"))
@@ -122,20 +131,20 @@ namespace RunAndGun
             _players = new List<Player>();
 
             _spriteBatch = new SpriteBatch(GraphicsDevice);
+            _renderTarget = new RenderTarget2D(
+                GraphicsDevice,
+                (int)iScreenModelWidth,
+                (int)iScreenModelHeight,
+                false,
+                SurfaceFormat.Color,
+                DepthFormat.None,
+                0,
+                RenderTargetUsage.DiscardContents);
 
-            float screenscaleWidth =
-                (float)_graphics.GraphicsDevice.Viewport.Width / (float)Game.iScreenModelWidth;
+            _font = BitmapFont.Load(Content);
 
-            float screenscaleHeight =
-                (float)_graphics.GraphicsDevice.Viewport.Height / (float)Game.iScreenModelHeight;
-
-            // Create the scale transform for Draw.
-            // Do not scale the sprite depth (Z=1).
-            //SpriteScale = Matrix.CreateScale(screenscale, screenscale, 1);
-            _spriteScale = Matrix.CreateScale(screenscaleWidth, screenscaleHeight, 1);
-
-            _soundGamePause = Content.Load<SoundEffect>("Sounds/gamepause");
-            _font = Content.Load<SpriteFont>("spriteFont1");
+            if (!LaunchParameters.ContainsKey("DoNotUseRomAudio"))
+                RomAudio.Initialize();
 
             _titleScreen = new TitleScreen();
             _titleScreen.Initialize(Content, _font);
@@ -145,10 +154,13 @@ namespace RunAndGun
         protected override void UnloadContent()
         {
             MediaPlayer.Stop();
+            RomAudio.Shutdown();
         }
 
         protected override void Update(GameTime gameTime)
         {
+            RomAudio.Update();
+
             if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || Microsoft.Xna.Framework.Input.Keyboard.GetState().IsKeyDown(Keys.Escape))
                 this.Exit();
 
@@ -168,18 +180,14 @@ namespace RunAndGun
 
                 case GameState.Initializing:
                     {
-                        // if playing ContraVania, load world content from ContraVania folder.
-                        // otherwise, assume we are playing Contra, which loads from Content folder, same as Core Game Content.
-                        //if (CurrentGame == GameType.ContraVania)
-                        //{
-                        //    _worldContent = new ContentManager(this.Services);
-                        //    _worldContent.RootDirectory = "ContraVania";
-                        //}
-                        //else
-                        //{
-                        _worldContent = Content;
-                        //}
+                        // The ContraVania half of the game has no assets yet.
+                        if (CurrentGame == GameType.ContraVania)
+                        {
+                            this.Exit();
+                            break;
+                        }
 
+                        _worldContent = Content;
                         //var directInput = new DirectInput();
 
                         //IList<DeviceInstance> devices = null;
@@ -193,7 +201,13 @@ namespace RunAndGun
 
                         _currentStage = new Stage(_worldContent);
 
-                        for (int iPlayerID = 1; iPlayerID <= _titleScreen.NumPlayers; iPlayerID++)
+                        int playerCount = _titleScreen.NumPlayers;
+                        if (this.LaunchParameters.ContainsKey("PlayerCount"))
+                        {
+                            playerCount = int.Parse(this.LaunchParameters["PlayerCount"]);
+                        }
+
+                        for (int iPlayerID = 1; iPlayerID <= playerCount; iPlayerID++)
                         {
                             var newPlayer = new Player(iPlayerID, this);
                             _players.Add(newPlayer);
@@ -206,10 +220,11 @@ namespace RunAndGun
                         }
                         //players.Add(new Player(2, this));
 
-                        int playerStartingPosition = 0;
+                        // Contra starts one column in so that the first jungle platform is under the player instead of the water.
+                        int playerStartingPosition = _currentStage.TileWidth;
                         if (this.LaunchParameters.ContainsKey("PlayerStartingPosition"))
                         {
-                            playerStartingPosition = int.Parse(this.LaunchParameters["PlayerStartingPosition"]);
+                            playerStartingPosition += int.Parse(this.LaunchParameters["PlayerStartingPosition"]);
                         }
 
                         string initialStage;
@@ -219,13 +234,14 @@ namespace RunAndGun
                         }
                         else
                         {
-                            if (CurrentGame == GameType.Contra)
+                            int playerStartingLevel = 0;
+                            if (this.LaunchParameters.ContainsKey("PlayerStartingLevel"))
                             {
-                                initialStage = "Contra1-1Jungle";
+                                playerStartingLevel = int.Parse(this.LaunchParameters["PlayerStartingLevel"]);
                             }
-                            else
+                            if (!RomData.TryGetStageIdForLevel(playerStartingLevel, out initialStage))
                             {
-                                initialStage = "Castlevania1-1-1";
+                                throw new System.ArgumentException("PlayerStartingLevel " + playerStartingLevel + " is not supported yet (0 = Jungle, 4 = Snow Field).");
                             }
                         }
 
@@ -237,15 +253,7 @@ namespace RunAndGun
                                             _currentStage, _startingLifeCount);
 
 
-                        if (CurrentGame == GameType.Contra)
-                        {
-
-                            _currentStage.Initialize(this, _worldContent, initialStage, 32, 32);
-                        }
-                        else
-                        {
-                            _currentStage.Initialize(this, _worldContent, initialStage, 16, 16);
-                        }
+                        _currentStage.Initialize(this, _worldContent, initialStage, 32, 32);
                         _currentStage.Players = _players;
 
                         this.ResetElapsedTime();
@@ -284,7 +292,11 @@ namespace RunAndGun
                         // TODO: update code so that currentStage doesn't advance until all players advance.
                         // (already-advanced players will be inactive until game stage advances. //
                         if (_players[0].CurrentStage.StageID != _currentStage.StageID)
+                        {
                             _currentStage = _players[0].CurrentStage;
+                            // Sections created by a portal are never handed the players during startup.
+                            _currentStage.Players = _players;
+                        }
 
                         break;
                     }
@@ -298,7 +310,6 @@ namespace RunAndGun
             gamePaused = !gamePaused;
             if (gamePaused)
             {
-                _soundGamePause.Play();
                 _currentStage.PauseMusic();
             }
             else
@@ -330,9 +341,9 @@ namespace RunAndGun
         /// <param name="gameTime">Provides a snapshot of timing values.</param>
         protected override void Draw(GameTime gameTime)
         {
-            //GraphicsDevice.Clear(Color.CornflowerBlue);
+            GraphicsDevice.SetRenderTarget(_renderTarget);
             GraphicsDevice.Clear(Color.Black);
-            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null, _spriteScale);
+            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null);
 
             switch (CurrentGameState)
             {
@@ -344,9 +355,6 @@ namespace RunAndGun
 
                 case GameState.Playing:
                     {
-
-                        //spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
-
                         _currentStage.Draw(_spriteBatch, _currentStage.CameraPosition);
 
                         foreach (Player player in _players)
@@ -361,7 +369,8 @@ namespace RunAndGun
                             }
                         }
 
-                        // Draw the Player Projectiles
+                        _currentStage.DrawForegroundObjects(_spriteBatch);
+
                         for (int i = 0; i < _currentStage.Projectiles.Count; i++)
                         {
                             _currentStage.Projectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
@@ -372,26 +381,50 @@ namespace RunAndGun
                             _currentStage.EnemyProjectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
                         }
 
-
-                        //spriteBatch.DrawString(font, players[0].IsOnStairs.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y ), Color.Red);
                         if (this.LaunchParameters.ContainsKey("DisplayDebugInfo"))
                         {
-                            _spriteBatch.DrawString(_font, _players[0].WorldPosition.X.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y), Color.Red);
-                            //spriteBatch.DrawString(font, players[0].WorldPosition.Y.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 20), Color.Red);
-                            _spriteBatch.DrawString(_font, (_players[0].BoundingBox().Bottom / _currentStage.TileHeight).ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 20), Color.Red);
+                            _font.DrawString(_spriteBatch, _players[0].WorldPosition.X.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y), Color.Red);
+                            _font.DrawString(_spriteBatch, (_players[0].BoundingBox().Bottom / _currentStage.TileHeight).ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 20), Color.Red);
 
-                            _spriteBatch.DrawString(_font, string.Format("IsOnGround: {0}", _players[0].IsOnGround), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 40), Color.Blue);
-                            //spriteBatch.DrawString(font, players[0].IsOnStairsRight.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 60), Color.Red);
+                            _font.DrawString(_spriteBatch, string.Format("ON GROUND {0}", _players[0].IsOnGround), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 40), Color.Blue);
+
+                            // Tile under the player's feet, in map coordinates (a ROM screen is 8 tiles wide).
+                            Rectangle debugBounds = _players[0].BoundingBox();
+                            int debugCol = ((debugBounds.Left + debugBounds.Right) / 2) / _currentStage.TileWidth;
+                            int debugRow = (debugBounds.Bottom - 1) / _currentStage.TileHeight;
+                            StageTile debugTile = _currentStage.getStageTileByGridPosition(debugCol, debugRow);
+                            _font.DrawString(_spriteBatch, string.Format("TILE X{0} Y{1} S{2}.{3}", debugCol, debugRow, debugCol / 8, debugCol % 8), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 60), Color.Yellow);
+                            _font.DrawString(_spriteBatch, debugTile?.CollisionType.ToString() ?? "off map", new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 80), Color.Yellow);
                         }
 
                         break;
-                    } // GameState.Playing
+                    }
             }
-
-            //spriteBatch.DrawString(font, "gameTime: " + gameTime.ElapsedGameTime.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y ), Color.Red);
 
             _spriteBatch.End();
 
+            GraphicsDevice.SetRenderTarget(null);
+            GraphicsDevice.Clear(Color.Black);
+
+            int backBufferWidth = GraphicsDevice.PresentationParameters.BackBufferWidth;
+            int backBufferHeight = GraphicsDevice.PresentationParameters.BackBufferHeight;
+            int targetWidth = (int)iScreenModelWidth;
+            int targetHeight = (int)iScreenModelHeight;
+            float scaleX = backBufferWidth / (float)targetWidth;
+            float scaleY = backBufferHeight / (float)targetHeight;
+            float scale = Math.Min(scaleX, scaleY);
+
+            int renderWidth = (int)(targetWidth * scale);
+            int renderHeight = (int)(targetHeight * scale);
+            Rectangle destinationRect = new Rectangle(
+                (backBufferWidth - renderWidth) / 2,
+                (backBufferHeight - renderHeight) / 2,
+                renderWidth,
+                renderHeight);
+
+            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null);
+            _spriteBatch.Draw(_renderTarget, destinationRect, Color.White);
+            _spriteBatch.End();
 
             base.Draw(gameTime);
         }

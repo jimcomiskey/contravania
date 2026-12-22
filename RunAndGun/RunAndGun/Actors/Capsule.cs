@@ -1,77 +1,128 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using RunAndGun.GameObjects;
+using SpriteSheets = RomExtractor.Core.SpriteSheets;
 
 namespace RunAndGun.Actors
 {
-    enum CapsuleDirection { Up = -1, Down = 1 };
+    /// <summary>
+    /// The ROM's flying capsule (flying_capsule_routine_*). It appears at the left of the screen when the scroll reaches its trigger,
+    /// flies right at a constant speed and bobs up and down like a spring, and drops the weapon item it carries when it is shot.
+    /// Its movement is counted in 60Hz frames, in the ROM's 8.8 fixed point.
+    /// </summary>
     class Capsule : Enemy
     {
-        private string _itemType;
-        private Texture2D _imageTexture;
-        //private SoundEffect soundDestroyed;
-        
-        private float _startingVerticalPosition;
-        private const float _swingRange = 20f;
-        private Vector2 _startPosition;
-        private ContentManager _contentManager;
-        
-        public Capsule(ContentManager content, Vector2 position, Stage stage, string itemType) : base (content, position, stage, itemType)
+        private const double Frame = 1000.0 / 60;
+        // flying_capsule_vel_tbl: 1.5 pixels per frame to the right, starting at the bottom of the wave: #$20 below the spawn height.
+        private const float Speed = 1.5f;
+        private const int StartDepth = 0x20, AppearX = 0x10;
+        // set_flying_capsule_path: the spring pulls twice the distance from the spawn height, in 1/256 pixel per frame.
+        private const int SpringPull = 2;
+        private static readonly Vector2 SpriteOrigin = new Vector2(SpriteSheets.OriginX, SpriteSheets.OriginY);
+
+        private readonly ContentManager _content;
+        private readonly Texture2D _sheet;
+        private readonly Rectangle _box;
+        private readonly string _itemType;
+        private readonly string _itemSheet;
+        private readonly int _spawnY;
+        private readonly float _triggerX;
+
+        private double _elapsed;
+        private float _x;
+        private int _y;
+        private int _velocityY;
+
+        // The position is the ROM's: the capsule's origin, at the height it appears.
+        public Capsule(ContentManager content, Vector2 position, Stage stage, IDictionary<string, string> properties)
+            : base(content, position, stage, "Capsule")
         {
-            _itemType = itemType;
-            _contentManager = content;
-            _startPosition = position;
-            EnemyMoveSpeed = 2.0f;
+            _content = content;
+            _itemType = properties["ItemType"];
+            _itemSheet = properties["ItemSheet"];
+            if (!RomData.TryLoadSprite(content, _itemSheet, out _sheet))
+                throw new InvalidOperationException("The capsule needs the ROM-generated " + _itemSheet);
 
-            _imageTexture = content.Load<Texture2D>("Sprites/Enemies/Capsule");
+            _health = int.Parse(properties["Health"]) * Projectile.DefaultDamage;
+            _box = ParseBox(properties["HitBox"]);
 
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), this.WorldPosition, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
-            ExplosionSound = content.Load<SoundEffect>("Sounds/Explosion1");
+            _spawnY = (int)position.Y;
+            _y = (_spawnY + StartDepth) << 8;
+            _x = position.X;
+            _triggerX = position.X - AppearX;
+            UpdatePosition();
 
-            _startingVerticalPosition = position.Y;
-
-            CollisionIsHazardous = false;       
+            RomEffects.InitializeExplosion(ExplosionAnimation, content, properties, position, CurrentStage);
+            ExplosionSound = GameSounds.Explosion1;
+            CollisionIsHazardous = false;
         }
 
-        public new int Width()
+        protected override Vector2 ExplosionPosition
         {
-            return _imageTexture.Width;
+            get { return Origin - new Vector2(16, 16); }
         }
 
-        public int Height()
+        private Vector2 Origin
         {
-            return _imageTexture.Height;
+            get { return new Vector2((int)_x, _y >> 8); }
         }
-        
-        // Position of the Projectile relative to the upper left side of the screen
-        
-        public void Initialize(ContentManager content, Texture2D texture, SoundEffect hitsound, Vector2 position, Stage stage)
+
+        private void UpdatePosition()
         {
-            _imageTexture = texture;
-            //soundDestroyed = hitsound;
-            CurrentStage = stage;
-            WorldPosition = position;            
+            WorldPosition = Origin - SpriteOrigin;
+        }
+
+        public override Rectangle BoundingBox(Vector2 proposedPosition)
+        {
+            return new Rectangle((int)proposedPosition.X + SpriteSheets.OriginX + _box.Left, (int)proposedPosition.Y + SpriteSheets.OriginY + _box.Top, _box.Width, _box.Height);
+        }
+
+        // The capsule appears at the left edge of the screen once the scroll reaches its trigger.
+        public override bool SpawnConditionsMet()
+        {
+            if (CurrentStage.CameraPosition.X < _triggerX)
+                return false;
+
+            _x = CurrentStage.CameraPosition.X + AppearX;
+            UpdatePosition();
+            return true;
         }
 
         public override void Move(CVGameTime gameTime)
         {
-            // TODO: create "wave" movement pattern by manipulating velocity
-            Velocity.X = EnemyMoveSpeed;            
+            _elapsed += gameTime.ElapsedGameTime.TotalMilliseconds;
+            while (_elapsed >= Frame)
+            {
+                _elapsed -= Frame;
+                Tick();
+            }
+            UpdatePosition();
         }
+
         public override void ApplyPhysics(CVGameTime gameTime)
         {
-            WorldPosition.X += EnemyMoveSpeed;
-            WorldPosition.Y = _startPosition.Y + (-(float)Math.Cos(WorldPosition.X / 20) * 20);            
+            // the capsule flies on its own.
         }
+
+        // One 60Hz frame of flying_capsule_routine_01.
+        private void Tick()
+        {
+            _velocityY -= SpringPull * ((_y >> 8) - _spawnY);
+            _y += _velocityY;
+            _x += Speed;
+        }
+
         public override void Die(CVGameTime gameTime)
         {
-            ExplosionSound.Play();
-            var item = new PlayerItem(_contentManager, WorldPosition, CurrentStage, _itemType);
-            CurrentStage.ActiveEnemies.Add(item);
-            
+            if (IsDead)
+                return;
+            IsDead = true;
+
+            Vector2 origin = Origin;
+            CurrentStage.ActiveEnemies.Add(new PlayerItem(_content, origin, CurrentStage, _itemType, _itemSheet));
             base.Die(gameTime);
         }
 
@@ -79,23 +130,14 @@ namespace RunAndGun.Actors
         {
             // Do nothing; this sprite is not animated.
         }
+
         public override void Draw(SpriteBatch spriteBatch)
         {
-            spriteBatch.Draw(_imageTexture, new Rectangle((int)ScreenPosition.X, (int)ScreenPosition.Y, _imageTexture.Width, _imageTexture.Height), Color.White);
+            var destination = new Rectangle((int)ScreenPosition.X, (int)ScreenPosition.Y, SpriteSheets.CellWidth, SpriteSheets.CellHeight);
+            var source = new Rectangle(SpriteSheets.CapsuleFrame * SpriteSheets.CellWidth, 0, SpriteSheets.CellWidth, SpriteSheets.CellHeight);
+            spriteBatch.Draw(_sheet, destination, source, Color.White);
+
             base.Draw(spriteBatch);
         }
-        public override Rectangle BoundingBox()
-        {
-            return new Rectangle((int)WorldPosition.X, (int)WorldPosition.Y, _imageTexture.Width, _imageTexture.Height);
-        }
-        public override Rectangle BoundingBox(Vector2 proposedPosition)
-        {
-            return new Rectangle((int)proposedPosition.X, (int)proposedPosition.Y, _imageTexture.Width, _imageTexture.Height);
-        }
-        public override bool SpawnConditionsMet()
-        {
-            return (this.CurrentStage.CameraPosition.X > this.BoundingBox().Left);
-        }
-
     }
 }

@@ -20,7 +20,7 @@ namespace RunAndGun.GameObjects
         {
             return _image;            
         }
-        private SoundEffect _soundProjectileHit;
+        private int _soundProjectileHit;
         private Stage _currentStage;
 
         // Position of the Projectile relative to the upper left side of the screen
@@ -39,16 +39,27 @@ namespace RunAndGun.GameObjects
         public Vector2 Velocity;
         private float _projectileSpeed = 3.5f;
 
+        public const int DefaultDamage = 2;
+
+        // Lobbed projectiles (such as the boss's bombs) fall with this acceleration (pixels per frame, each frame) and
+        // burst when they reach ExplodeScreenY; they are allowed to arc above the top of the screen.
+        public float Gravity;
+        public float ExplodeScreenY = float.MaxValue;
+        public Action<Projectile> Exploded;
+
         
+        // The size of the area that hurts, when it is not the size of the image.
+        public Point HitSize;
+
         public int Width()
         {
-            return Image().FrameWidth;
+            return HitSize.X > 0 ? HitSize.X : Image().FrameWidth;
             
         }
 
         public int Height()
         {
-            return Image().FrameHeight;            
+            return HitSize.Y > 0 ? HitSize.Y : Image().FrameHeight;            
         }
 
 
@@ -75,7 +86,7 @@ namespace RunAndGun.GameObjects
 
         //    Damage = 2;
         //}
-        public void Initialize(Animation animation, SoundEffect hitsound, Vector2 position, int angle, Stage stage, float p_projectileSpeed)
+        public void Initialize(Animation animation, int hitsound, Vector2 position, int angle, Stage stage, float p_projectileSpeed)
         {
 
             double radians = (Math.PI / 180) * angle;
@@ -91,11 +102,11 @@ namespace RunAndGun.GameObjects
 
             Active = true;
 
-            Damage = 2;
+            Damage = DefaultDamage;
         }
         public void PlayHitSound()
         {
-            _soundProjectileHit.Play();
+            RomAudio.PlayEffect(_soundProjectileHit);
         }
         //public void Initialize(Texture2D texture, Vector2 position, Player player, Stage stage)
         //{
@@ -142,6 +153,7 @@ namespace RunAndGun.GameObjects
 
         public void Update(CVGameTime gameTime, Vector2 cameraPosition)
         {
+            Velocity.Y += Gravity;
             WorldPosition += Velocity;
 
             Image().Update(gameTime);
@@ -151,9 +163,17 @@ namespace RunAndGun.GameObjects
             //else if (Direction == Player.GunDirection.Left)
             //    Position.X -= projectileMoveSpeed;
 
-            // Deactivate the bullet if it goes out of screen
+            if (ScreenPosition.Y >= ExplodeScreenY)
+            {
+                Active = false;
+                if (Exploded != null)
+                    Exploded(this);
+                return;
+            }
 
-            if (ScreenPosition.X < 0 || ScreenPosition.Y < 0 || ScreenPosition.X > Game.iScreenModelWidth || ScreenPosition.Y > Game.iScreenModelHeight)
+            // Deactivate the bullet if it goes out of screen
+            bool aboveScreen = ScreenPosition.Y < 0 && Gravity == 0;
+            if (ScreenPosition.X < 0 || aboveScreen || ScreenPosition.X > Game.iScreenModelWidth || ScreenPosition.Y > Game.iScreenModelHeight)
                 Active = false;            
         }
 

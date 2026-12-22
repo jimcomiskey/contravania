@@ -16,10 +16,9 @@ namespace RunAndGun.GameObjects
         public GunType GunType { get; set; }
         private double _recoilTimeRemaining;
 
-        Texture2D _projectileTexture;
-        private SoundEffect _soundProjectileHit;
-        private SoundEffect _soundGunshot;
-        private ContentManager _contentManager;
+        Texture2D _bulletSheet;
+        private int _soundProjectileHit;
+        private int _soundGunshot;
 
         public bool Automatic {get; set; }
         public bool Rapid { get; set; }
@@ -31,36 +30,25 @@ namespace RunAndGun.GameObjects
         }
         public void Initialize(ContentManager content, GunType gunType)
         {
-            _contentManager = content;
             GunType = gunType;
-            string projectileTextureName = string.Empty;
-            string projectileHitSoundName = string.Empty;
-            string gunshotSoundName = string.Empty;
             Automatic = false;
 
             switch (GunType)
             {
                 case GunType.Standard:
-                    projectileTextureName = "Sprites/Projectiles/basicbulletanimated";
-                    projectileHitSoundName = "Sounds/projectilehit";
-                    gunshotSoundName = "Sounds/gunshot3";
+                    _soundGunshot = GameSounds.StandardGunshot;
                     break;
                 case GunType.Spread:
-                    projectileTextureName = "Sprites/Projectiles/redbullet_medium";
-                    projectileHitSoundName = "Sounds/projectilehit";
-                    gunshotSoundName = "Sounds/spreadgunshot";
+                    _soundGunshot = GameSounds.SpreadGunshot;
                     break;
                 case GunType.MachineGun:
-                    projectileTextureName = "Sprites/Projectiles/redbullet_medium_animated";
-                    projectileHitSoundName = "Sounds/projectilehit";
-                    gunshotSoundName = "Sounds/machinegunshot1";
+                    _soundGunshot = GameSounds.MachineGunshot;
                     Automatic = true;
                     break;
             }
 
-            _projectileTexture = content.Load<Texture2D>(projectileTextureName);
-            _soundProjectileHit = content.Load<SoundEffect>(projectileHitSoundName);
-            _soundGunshot = content.Load<SoundEffect>(gunshotSoundName);
+            _bulletSheet = RomPlayerBullets.Load(content);
+            _soundProjectileHit = GameSounds.ProjectileHit;
         }
         public double RecoilTimeRemaining
         {
@@ -82,57 +70,32 @@ namespace RunAndGun.GameObjects
             if (Rapid)
                 _recoilTimeRemaining /= 2;
 
-            _soundGunshot.Play();
+            RomAudio.PlayEffect(_soundGunshot);
 
             var projectiles = new List<Projectile>();
-            Projectile projectile;
-            Animation projectileAnimation;
-
             switch (GunType)
             {
                 case GunType.Standard:
-                case GunType.MachineGun:          
-                    projectile = new Projectile();
-                    projectileAnimation = new Animation();
-                    projectileAnimation.Initialize(_projectileTexture, gunBarrelLocation, GunType == GunType.Standard ? 3 : 2, 10, Color.White, 1f, true, currentStage);
-                    projectile.Initialize(projectileAnimation, _soundProjectileHit, gunBarrelLocation, gunAngle, currentStage, 3f);
-                    projectiles.Add(projectile);
+                case GunType.MachineGun:
+                    projectiles.Add(CreateBullet(gunBarrelLocation, gunAngle, currentStage));
                     break;
                 case GunType.Spread:
                     int spreadAngle = 15;
-                    var bulletTextures = new List<Texture2D>()
-                    {
-                        _contentManager.Load<Texture2D>("Sprites/Projectiles/redbullet_small"),
-                        _contentManager.Load<Texture2D>("Sprites/Projectiles/redbullet_medium"),
-                        _contentManager.Load<Texture2D>("Sprites/Projectiles/redbullet_large")
-                    };
-                    int spreadGunFrameCount = 3;
-                    int spreadGunFlickerSpeed = 100;
-                    int flickerTime = 10;
-
-                    projectile = new Projectile();
-                    projectileAnimation = new SpreadBulletAnimation(bulletTextures, flickerTime);
-                    projectileAnimation.Initialize(_projectileTexture, gunBarrelLocation, spreadGunFrameCount, spreadGunFlickerSpeed, Color.White, 1f, true, currentStage);
-                    projectile.Initialize(projectileAnimation, _soundProjectileHit, gunBarrelLocation, gunAngle, currentStage, 3f);
-                    projectiles.Add(projectile);
-
-                    projectile = new Projectile();
-                    projectileAnimation = new SpreadBulletAnimation(bulletTextures, flickerTime);
-                    projectileAnimation.Initialize(_projectileTexture, gunBarrelLocation, spreadGunFrameCount, spreadGunFlickerSpeed, Color.White, 1f, true, currentStage);
-                    projectile.Initialize(projectileAnimation, _soundProjectileHit, gunBarrelLocation, gunAngle - spreadAngle < 0 ? 360 + gunAngle - spreadAngle : gunAngle - spreadAngle, currentStage, 3f);
-                    projectiles.Add(projectile);
-
-                    projectile = new Projectile();
-                    projectileAnimation = new SpreadBulletAnimation(bulletTextures, flickerTime);
-                    projectileAnimation.Initialize(_projectileTexture, gunBarrelLocation, spreadGunFrameCount, spreadGunFlickerSpeed, Color.White, 1f, true, currentStage);
-                    projectile.Initialize(projectileAnimation, _soundProjectileHit, gunBarrelLocation, gunAngle + spreadAngle > 360 ? gunAngle + spreadAngle - 360 : gunAngle + spreadAngle, currentStage, 3f);
-                    projectiles.Add(projectile);
-
+                    projectiles.Add(CreateBullet(gunBarrelLocation, gunAngle, currentStage));
+                    projectiles.Add(CreateBullet(gunBarrelLocation, gunAngle - spreadAngle < 0 ? 360 + gunAngle - spreadAngle : gunAngle - spreadAngle, currentStage));
+                    projectiles.Add(CreateBullet(gunBarrelLocation, gunAngle + spreadAngle > 360 ? gunAngle + spreadAngle - 360 : gunAngle + spreadAngle, currentStage));
                     break;
             }
-            
+
             return projectiles;
         }
+        private Projectile CreateBullet(Vector2 position, int angle, Stage currentStage)
+        {
+            var projectile = new Projectile();
+            RomPlayerBullets.InitializeBullet(projectile, GunType, _bulletSheet, position, angle, currentStage, _soundProjectileHit, 3f);
+            return projectile;
+        }
+
         public void Update(CVGameTime gameTime)
         {
             if (_recoilTimeRemaining > 0)

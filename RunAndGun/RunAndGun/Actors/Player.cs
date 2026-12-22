@@ -24,33 +24,33 @@ namespace RunAndGun.Actors
         public enum GunDirection { StraightUp, High, Low, Neutral, StraightDown };
         public GunDirection gunDirection;
 
+        private enum BossExitPhase { None, Drop, Approach, Jump, Run, Complete }
+        private BossExitPhase _bossExitPhase;
+        private float _bossExitTakeoffX;
+        private float _bossExitInteriorX;
+        private float _bossExitEndX;
+        private float _bossExitInteriorY;
+        private bool _bossExitJumpStarted;
+
 #endregion
 
-        // for drawing prone sprite, and offsetting origin point of bullets
-        const int iProneVerticalOffset = 16;
+        // The size of the sprites the collision boxes were made for. The ROM's player sprite origin is 16 pixels above the feet on the ground.
+        private const int SpriteWidth = 32, SpriteHeight = 48, OriginAboveFeet = 16;
+
+        // The ROM leaves the player lying dead for a while before the next life starts; this is 1.2 seconds, at 60 frames per second.
+        private const int DeathDuration = 72;
 
         #region Content Objects
 
-        private Animation _idle;
-        private Animation _idlelegs;
-        private Animation _dropping;
-        private Animation _prone;
-        private Animation _deathAnimation;        
-        private Animation _runningTorsoAnimation;
-        private Animation _runningLegsAnimation;
-        private Animation _jumpingAnimation;
+        private Texture2D _sheet;
+        private readonly RomPlayerPose _pose = new RomPlayerPose();
 
-        private SoundEffect _soundPlayerLand;
-        
-        private SoundEffect _soundDeath;
-        private PlayerSpriteCollection _playermiscsprites;        
-
-        
         #endregion
 
         
         private bool _dropInProgress;        
         private bool _isProne;   // is player ducking
+        private bool _spawnDrop = true; // dropping into the stage at the start of a life, which the ROM shows as a jump
 
         private bool _isInWater; // set to true when user is on a water platform (wading, jungle stage 1)
         public bool _isOnStairsLeft;
@@ -98,7 +98,7 @@ namespace RunAndGun.Actors
 
         public override int Width
         {
-            get { return _idle.FrameWidth; }
+            get { return SpriteWidth; }
         }
         
         public Player(int playerID, Game game)
@@ -106,22 +106,12 @@ namespace RunAndGun.Actors
             //PlayerMoveSpeed = 1.5f;
             //MaxGroundVelocity = 1f;
 
-            _runningTorsoAnimation = new Animation();
-            _runningLegsAnimation = new Animation();
-            _jumpingAnimation = new Animation();
-            _playermiscsprites = new PlayerSpriteCollection();
-            _idle = new Animation();
-            _idlelegs = new Animation();
-            _dropping = new Animation();
-            _prone = new Animation();
-            _deathAnimation = new Animation();
-            
             this._game = game;
             Name = "Player" + playerID.ToString();
             ID = playerID;
             _spawnTimeRemaining = _spawnTime;
             JumpInProgress = true;
-            MaxGroundVelocity = 1.2f;
+            MaxGroundVelocity = 1.0f; // the ROM walks at exactly 1 px/frame
 
             // X, Y - Y velocity is 0.0 by default, and increases/decreases depending on if player is jumping or falling.
             Velocity = new Vector2(0.0f, 0.0f);
@@ -152,29 +142,6 @@ namespace RunAndGun.Actors
                 return true;
         }
         
-        // when player stage changes, move the animations along with him!
-        public override Stage CurrentStage
-        {
-            get
-            {
-                return base.CurrentStage;
-            }
-            set
-            {
-                base.CurrentStage = value;
-
-                _runningTorsoAnimation.currentStage = CurrentStage;
-                _runningLegsAnimation.currentStage = CurrentStage;                
-                _jumpingAnimation.currentStage = CurrentStage;                
-                _idle.currentStage = CurrentStage;                
-                _idlelegs.currentStage = CurrentStage;                
-                _prone.currentStage = CurrentStage;                
-                _dropping.currentStage = CurrentStage;
-                _deathAnimation.currentStage = CurrentStage;
-
-            }
-        }
-
         // Initialize the player
         public void Initialize(ContentManager content, Vector2 position, Stage stage, int lifeCount)
         {
@@ -184,75 +151,26 @@ namespace RunAndGun.Actors
 
             CurrentStage = stage; 
 
-            //running = animation;
-            
-            //Status = PlayerStatus.Idle;
             playerDirection = PlayerDirection.Right;
             
-            // 32wx32h sprite, 6 frames of animation, 350 frame timee (miliseconds?)
-            _runningTorsoAnimation.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizerrunningtorso")), Vector2.Zero, 32, 32, 6, 150, Color.White, 1f, true, false, CurrentStage);
-            // 32wx24h sprite, 3 frames of animation, , 350 frame timee (miliseconds?)
-            _runningLegsAnimation.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizerrunninglegs")), Vector2.Zero, 32, 24, 3, 150, Color.White, 1f, true, false, CurrentStage);
-            // 32x32 sprite, 4 frames animation, 350 frame time (miliseconds?)
-            _jumpingAnimation.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizerjumping")), Vector2.Zero, 32, 32, 4, 150, Color.White, 1f, true, false, CurrentStage);
-            _playermiscsprites.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizermiscsprites")), Vector2.Zero, 6, Color.White, 1);
-            _idle.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizeridle")), position, 1, 1, Color.White, 1f, true, CurrentStage);
-            _idlelegs.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizeridlelegs")), position, 1, 1, Color.White, 1f, true, CurrentStage);            
-            _dropping.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizerdropping")), position, 1, 1, Color.White, 1f, true, CurrentStage);
-            _prone.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizerprone")), position, 1, 1, Color.White, 1f, true, CurrentStage);
-            _deathAnimation.Initialize(SwapColor(content.Load<Texture2D>("Sprites/billrizerdying")), position, 6, 200, Color.White, 1f, false, CurrentStage);
-            _deathAnimation.Active = false; 
+            _sheet = RomPlayer.Load(content, ID);
 
-            
-
-            _soundPlayerLand = content.Load<SoundEffect>("Sounds/jumpland");
-            
-            _soundDeath = content.Load<SoundEffect>("Sounds/deathsound");
-            
             // Set the starting position of the player around the middle of the screen and to the back            
             WorldPosition = position; 
 
             
         }
-        // Switch player color to denote player 1 (blue default), player 2 (red), player 3 etc...
-        private Texture2D SwapColor(Texture2D thisTexture)
-        {
-            if (this.ID == 1)
-                // no color swap for player 1
-                return thisTexture;
-            else
-            {
-                Texture2D newTexture = new Texture2D(thisTexture.GraphicsDevice, thisTexture.Width, thisTexture.Height);
-                
-                Color[] data = new Color[thisTexture.Width * thisTexture.Height];
-                thisTexture.GetData(data);
-
-                for (int i = 0; i < data.Length; i++)
-                {
-                    if (data[i].B > 200)
-                    {
-                        switch (ID)
-                        {
-                            case 2:
-                                data[i] = new Color(255, 0, 0);
-                                break;
-                            case 3:
-                                data[i] = new Color(255, 0, 255);
-                                break;
-                            case 4:
-                                data[i] = new Color(255, 255, 0);
-                                break;
-                        }
-                    }
-                }
-                newTexture.SetData(data);
-                return newTexture;
-            }
-        }
 
         // Update the player animation
         public void Update(CVGameTime gameTime)
         {
+            if (_bossExitPhase != BossExitPhase.None)
+            {
+                if (!_game.GamePaused)
+                    UpdateBossExit(gameTime);
+                return;
+            }
+
             this.GetInput();
 
             if (!PreviousInputState.StartButtonPressed && CurrentInputState.StartButtonPressed)
@@ -273,9 +191,9 @@ namespace RunAndGun.Actors
 
                 if (this.LifeCount > 0)
                 {
-                    if (IsDying && _deathAnimation.Active == false)
+                    if (IsDying && _pose.DeathTime >= DeathDuration)
                     {
-                        // dead player's death animation has completed, re-spawn player.
+                        // dead player has been lying there long enough, re-spawn player.
                         this.Spawn();
                     }
 
@@ -296,6 +214,106 @@ namespace RunAndGun.Actors
             }
 
         }
+
+        public void BeginBossExit(Vector2 bossPosition, float screenRightX)
+        {
+            const float openingFloorOffset = 33f;
+            const float runningFeetOffset = 40f;
+            _bossExitTakeoffX = bossPosition.X - Width;
+            _bossExitInteriorX = bossPosition.X + Width;
+            _bossExitEndX = screenRightX + Width;
+            _bossExitInteriorY = bossPosition.Y + openingFloorOffset - runningFeetOffset;
+            _bossExitJumpStarted = false;
+            playerDirection = PlayerDirection.Right;
+            Velocity = Vector2.Zero;
+            IsJumping = false;
+            JumpInProgress = false;
+            _spawnDrop = false;
+            JumpTime = 0;
+            WasJumping = false;
+            _dropInProgress = false;
+            _isProne = false;
+            MovingTowardsStairs = false;
+            MovingUpStairs = false;
+            MovingDownStairs = false;
+            SecuringStairStep = false;
+            IsDying = false;
+            Visible = true;
+            _bossExitPhase = BossExitPhase.Drop;
+        }
+
+        private void UpdateBossExit(CVGameTime gameTime)
+        {
+            playerDirection = PlayerDirection.Right;
+            IsJumping = false;
+            CurrentInputState.Reset();
+            PreviousInputState.Reset();
+
+            switch (_bossExitPhase)
+            {
+                case BossExitPhase.Drop:
+                    Velocity.X = 0;
+                    base.ApplyPhysics(gameTime);
+                    if (IsOnGround)
+                    {
+                        _bossExitPhase = BossExitPhase.Approach;
+                    }
+                    break;
+
+                case BossExitPhase.Approach:
+                    CurrentInputState.DirectionRight = true;
+                    CurrentInputState.Movement = 1f;
+                    Move(gameTime);
+                    ApplyPhysics(gameTime);
+                    if (WorldPosition.X >= _bossExitTakeoffX)
+                        _bossExitPhase = BossExitPhase.Jump;
+                    break;
+
+                case BossExitPhase.Jump:
+                    CurrentInputState.DirectionRight = true;
+                    CurrentInputState.Movement = 1f;
+                    if (IsOnGround && !_bossExitJumpStarted)
+                    {
+                        JumpTime = 0;
+                        WasJumping = false;
+                        IsJumping = true;
+                        JumpInProgress = true;
+                        _bossExitJumpStarted = true;
+                    }
+                    Move(gameTime);
+                    ApplyPhysics(gameTime);
+                    if (WorldPosition.X >= _bossExitInteriorX)
+                    {
+                        WorldPosition.Y = _bossExitInteriorY;
+                        Velocity.Y = 0;
+                        JumpInProgress = false;
+                        _isInWater = false;
+                        gunDirection = GunDirection.Neutral;
+                        _bossExitPhase = BossExitPhase.Run;
+                    }
+                    break;
+
+                case BossExitPhase.Run:
+                    JumpInProgress = false;
+                    IsOnGround = true;
+                    Velocity.X = MaxGroundVelocity;
+                    WorldPosition.X += MaxGroundVelocity;
+                    WorldPosition.Y = _bossExitInteriorY;
+                    if (WorldPosition.X >= _bossExitEndX)
+                    {
+                        Velocity = Vector2.Zero;
+                        Visible = false;
+                        _bossExitPhase = BossExitPhase.Complete;
+                    }
+                    break;
+
+                case BossExitPhase.Complete:
+                    return;
+            }
+
+            UpdateAnimations(gameTime);
+        }
+
         public void Spawn()
         {
             //Position.X = currentStage.CameraPosition + new Vector2(5, 0);
@@ -306,6 +324,7 @@ namespace RunAndGun.Actors
             WorldPosition.Y = 0;
             Velocity = new Vector2(0f, 0f);
             IsDying = false;
+            _spawnDrop = true;
             _spawnTimeRemaining = _spawnTime;
             
         }
@@ -323,41 +342,51 @@ namespace RunAndGun.Actors
         
         private void UpdateAnimations(CVGameTime gameTime)
         {
-            Vector2 legsPosition;
-            if (playerDirection == PlayerDirection.Right)
-            {
-                legsPosition = new Vector2(WorldPosition.X, WorldPosition.Y + 21);                
-            }
-            else
-            {
-                legsPosition = new Vector2(WorldPosition.X, WorldPosition.Y + 21);                
-            }
-
-            _runningTorsoAnimation.WorldPosition = WorldPosition;
-            _runningLegsAnimation.WorldPosition = legsPosition;
-            _jumpingAnimation.WorldPosition = WorldPosition;
-            _idle.WorldPosition = WorldPosition;
-            _idlelegs.WorldPosition = legsPosition;
-            _prone.WorldPosition = new Vector2(WorldPosition.X, WorldPosition.Y + iProneVerticalOffset);
-            _dropping.WorldPosition = WorldPosition;
-            _deathAnimation.WorldPosition = WorldPosition;
-
-            _playermiscsprites.ScreenPosition = ScreenPosition;            
-
-            _runningTorsoAnimation.Update(gameTime);
-            _runningLegsAnimation.Update(gameTime);
-            _jumpingAnimation.Update(gameTime);
-            _idle.Update(gameTime);
-            _idlelegs.Update(gameTime);
-            _prone.Update(gameTime);
-            _dropping.Update(gameTime);
-
-            if (_deathAnimation.Active)
-            {                
-                _deathAnimation.Update(gameTime);                
-            }
-    
+            _pose.Update(PoseState());
         }
+
+        private RomPlayerPose.Aim CurrentAim()
+        {
+            switch (gunDirection)
+            {
+                case GunDirection.StraightUp: return RomPlayerPose.Aim.Up;
+                case GunDirection.High: return RomPlayerPose.Aim.High;
+                case GunDirection.Low: return RomPlayerPose.Aim.Low;
+                case GunDirection.StraightDown: return RomPlayerPose.Aim.Down;
+                default: return RomPlayerPose.Aim.Neutral;
+            }
+        }
+
+        // In the water the ROM puts the player's origin on the water line instead of 16 pixels above the feet.
+        private bool IsWading
+        {
+            get { return _isInWater && IsOnGround && !JumpInProgress && !IsDying; }
+        }
+
+        private RomPlayerPose.State PoseState()
+        {
+            return new RomPlayerPose.State
+            {
+                Dying = IsDying,
+                FacingLeft = playerDirection == PlayerDirection.Left,
+                OnGround = IsOnGround,
+                Jumping = JumpInProgress || _spawnDrop,
+                SpawnDrop = _spawnDrop,
+                OnWater = IsWading,
+                Prone = _isProne,
+                Walking = Math.Abs(Velocity.X) > 0 || MovingUpStairs || MovingDownStairs ||
+                    CurrentInputState.DirectionLeft != CurrentInputState.DirectionRight,
+                Aim = CurrentAim()
+            };
+        }
+
+        // The origin of the ROM's player sprite, in the world.
+        private Vector2 SpriteOrigin()
+        {
+            Rectangle feet = BoundingBox();
+            return new Vector2(feet.Center.X, feet.Bottom - (_pose.OriginInWater ? 0 : OriginAboveFeet));
+        }
+
         public void GetInput()
         {   
             GamePadState currentXBox360GamePadState;
@@ -725,16 +754,13 @@ namespace RunAndGun.Actors
                 #region Fire gun if button pressed
 
                 if (((!PreviousInputState.WeaponButtonPressed || Gun.Automatic) && CurrentInputState.WeaponButtonPressed) &&
-                    // firing gun (note: player cannot fire gun while underwater)
-                    !(this._isInWater && this._isProne))
+                    // firing gun (note: player cannot fire gun while underwater, or aim down while wading)
+                    !(this._isInWater && this._isProne) &&
+                    !(IsWading && gunDirection == GunDirection.Low))
                 {
                     if (this.Gun.RecoilTimeRemaining <= 0)
                     {
-                        if (this.playerDirection == Player.PlayerDirection.Right)
-                            FireGun(new Vector2(this.WorldPosition.X + this.Width - 4, this.WorldPosition.Y + 18), Gun);
-                        else
-                            FireGun(new Vector2(this.WorldPosition.X + 4, this.WorldPosition.Y + 18), Gun);
-                        
+                        FireGun(Gun);
                     }
                 }
                 #endregion
@@ -840,17 +866,19 @@ namespace RunAndGun.Actors
             }
             
             // do not allow player to move off left side of camera view.
-            this.WorldPosition.X = MathHelper.Clamp(this.WorldPosition.X, CurrentStage.CameraPosition.X, this.WorldPosition.X);
-
-            if (!CurrentStage.AutoScroll)
+            if (_bossExitPhase == BossExitPhase.None)
             {
-                if (this.WorldPosition.X > this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3))
-                    CurrentStage.CameraPosition.X += this.WorldPosition.X - (this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3));
+                this.WorldPosition.X = MathHelper.Clamp(this.WorldPosition.X, CurrentStage.CameraPosition.X, this.WorldPosition.X);
 
-                if (this.WorldPosition.X > (this.CurrentStage.MapWidth * CurrentStage.TileWidth - Game.iScreenModelWidth ))
+                if (!CurrentStage.AutoScroll)
                 {
-                    if (CurrentStage.Game.CurrentGame == Game.GameType.Contra)
+                    if (this.WorldPosition.X > this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3))
+                        CurrentStage.CameraPosition.X += this.WorldPosition.X - (this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3));
+
+                    if (this.WorldPosition.X > (this.CurrentStage.MapWidth * CurrentStage.TileWidth - Game.iScreenModelWidth ))
+                    {
                         CurrentStage.AutoScroll = true;
+                    }
                 }
             }
 
@@ -925,6 +953,12 @@ namespace RunAndGun.Actors
             Rectangle playerbounds;
             playerbounds = this.BoundingBox();            
 
+            if (CurrentStage.BossBarrierX is float barrierX && _bossExitPhase == BossExitPhase.None && playerbounds.Right > barrierX)
+            {
+                WorldPosition = new Vector2(WorldPosition.X - (playerbounds.Right - barrierX), WorldPosition.Y);
+                playerbounds = this.BoundingBox();
+            }
+
             bool playerwasonground = this.IsOnGround;
             bool playerwasonstairs = this.IsOnStairs;
             bool droppedthroughplatform = false;
@@ -948,7 +982,7 @@ namespace RunAndGun.Actors
 
                     if (stageTile != null)
                     {
-                        if (stageTile.IsImpassable())
+                        if (stageTile.IsImpassable() && _bossExitPhase != BossExitPhase.Jump)
                         {
                             Rectangle tilebounds = CurrentStage.getTileBoundsByGridPosition(x, y);
                             Vector2 depth = RectangleExtensions.GetIntersectionDepth(playerbounds, tilebounds);
@@ -1050,10 +1084,13 @@ namespace RunAndGun.Actors
             if (droppedthroughplatform)
                 this._ignoreNextPlatform = false;
 
+            if (this.IsOnGround)
+                this._spawnDrop = false;
+
             if (this.IsOnGround && !playerwasonground)
             {
                 //Debug.WriteLine("Player Hit Ground " + gameTime.ElapsedGameTime.Seconds.ToString());
-                _soundPlayerLand.Play();
+                RomAudio.PlayEffect(GameSounds.PlayerLand);
             }
 
             this.DebugInfo += this.IsOnStairs;
@@ -1119,7 +1156,7 @@ namespace RunAndGun.Actors
                 iSpriteOffsetX = 11;
 
 
-            return new Rectangle((int)position.X + iSpriteOffsetX, (int)position.Y + iSpriteOffsetTop, iFootWidth, _idle.FrameHeight - iSpriteOffsetBottom);
+            return new Rectangle((int)position.X + iSpriteOffsetX, (int)position.Y + iSpriteOffsetTop, iFootWidth, SpriteHeight - iSpriteOffsetBottom);
         }
         public Rectangle HurtBox()
         {
@@ -1130,7 +1167,7 @@ namespace RunAndGun.Actors
                 int iSpriteOffsetX = 8;                
                 Vector2 position = this.WorldPosition;
 
-                return new Rectangle((int)position.X + iSpriteOffsetX, (int)position.Y + iSpriteOffsetTop, this.Width - (iSpriteOffsetX * 2), _idle.FrameHeight - iSpriteOffsetBottom);
+                return new Rectangle((int)position.X + iSpriteOffsetX, (int)position.Y + iSpriteOffsetTop, this.Width - (iSpriteOffsetX * 2), SpriteHeight - iSpriteOffsetBottom);
             }
             else
             {
@@ -1210,8 +1247,7 @@ namespace RunAndGun.Actors
         }
         public override void Die(CVGameTime gameTime)
         {
-            _soundDeath.Play();
-            _deathAnimation.Play();
+            RomAudio.PlayEffect(GameSounds.PlayerDeath);
             
             if (LifeCount > 0)
                 LifeCount--;
@@ -1240,58 +1276,28 @@ namespace RunAndGun.Actors
                 Gun.Initialize(_game.Content, GunType.Standard);
             }
         }
-        private void FireGun(Vector2 position, PlayerGun gun)
+        private void FireGun(PlayerGun gun)
         {
-            
-            float fHorizontalOffset = 0.0f;
-            float fVerticalOffset = 0.0f;
-
-            int iDirection;
-            if (playerDirection == PlayerDirection.Right)
-                iDirection = 1;
-            else
-                iDirection = -1;
-
-            const int iProneHorizontalOffset = 20;
-
-            const int iStraightUpVerticalOffset = -20;
-            const int iStraightUpHorizontalOffset = -10;
-            const int iStraightDownVerticalOffset = 10;
-            const int iStraightDownHorizontalOffset = -10;
-            const int iHighHorizontalOffset = -4;
-            const int iHighVerticalOffset = -10;
-            const int iLowHorizontalOffset = -3;
-            const int iLowVerticalOffset = 6;
             int gunAngle = 90;
 
             if (this._isProne)
             {
-                fHorizontalOffset = iProneHorizontalOffset * iDirection;
-                fVerticalOffset = iProneVerticalOffset;
                 gunAngle = 90;
             }
             else if (gunDirection == GunDirection.StraightUp)
             {
-                fHorizontalOffset = iStraightUpHorizontalOffset * iDirection;
-                fVerticalOffset = iStraightUpVerticalOffset;
                 gunAngle = 0;
             }
             else if (gunDirection == GunDirection.High)
             {
-                fHorizontalOffset = iHighHorizontalOffset * iDirection;
-                fVerticalOffset = iHighVerticalOffset;
                 gunAngle = 65;
             }
             else if (gunDirection == GunDirection.Low)
             {
-                fHorizontalOffset = iLowHorizontalOffset * iDirection;
-                fVerticalOffset = iLowVerticalOffset;
                 gunAngle = 130;
             }
             else if (gunDirection == GunDirection.StraightDown)
             {
-                fHorizontalOffset = iStraightDownHorizontalOffset * iDirection;
-                fVerticalOffset = iStraightDownVerticalOffset;
                 gunAngle = 180;
             }
 
@@ -1300,9 +1306,12 @@ namespace RunAndGun.Actors
                 gunAngle = 360 - gunAngle;
             }
 
-            Vector2 gunBarrelLocation;
+            // Bullets start where the ROM puts them, which is their center.
+            Point offset = RomPlayer.BulletOffset(JumpInProgress, playerDirection == PlayerDirection.Left, _isProne, CurrentAim());
+            Vector2 origin = SpriteOrigin();
+            Vector2 gunBarrelLocation = new Vector2(origin.X + offset.X, origin.Y + offset.Y);
 
-            gunBarrelLocation = new Vector2(position.X + fHorizontalOffset, position.Y + fVerticalOffset);
+            _pose.StartRecoil();
 
             var projectiles = gun.Fire(gunBarrelLocation, gunAngle, CurrentStage);            
             CurrentStage.Projectiles.AddRange(projectiles);
@@ -1310,78 +1319,7 @@ namespace RunAndGun.Actors
 
         public override void Draw(SpriteBatch spriteBatch)
         {
-            Vector2 torsoOffset;
-            if (this.Gun.RecoilTimeRemaining > 0)
-            {
-                torsoOffset = new Vector2(0, 1);
-            }
-            else
-            {
-                torsoOffset = new Vector2(0, 0);
-            }
-            if (_deathAnimation.Active)
-            {
-                _deathAnimation.Draw(spriteBatch, playerDirection, 1f);
-            }
-            else if (JumpInProgress == true)
-            {
-                _jumpingAnimation.Draw(spriteBatch, playerDirection, 1f);
-            }
-            else if (_dropInProgress == true)
-            {
-                _dropping.Draw(spriteBatch, playerDirection, 1f);
-            }
-            else if (_isProne == true)
-            {
-                if (_isInWater)
-                    _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.Underwater);
-                else
-                    _prone.Draw(spriteBatch, playerDirection, 1f, torsoOffset);
-            }
-            else if (_isInWater)
-            {
-                _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.Wading, torsoOffset);
-            }
-            else
-            {
-                if (Math.Abs(Velocity.X) > 0)
-                {
-                    _runningLegsAnimation.Draw(spriteBatch, playerDirection, 0.9f);
-                    switch (gunDirection)
-                    {
-                        case GunDirection.High:
-                            _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.GunHigh, torsoOffset);
-                            break;
-                        case GunDirection.Low:
-                            _playermiscsprites.Draw(spriteBatch, playerDirection, 1f, PlayerSpriteCollection.PlayerSpriteTypes.GunLow, torsoOffset);
-                            break;
-                        default:
-                            if (this.Gun.RecoilTimeRemaining > 0)
-                            {
-                                _playermiscsprites.Draw(spriteBatch, playerDirection, 1.0f, PlayerSpriteCollection.PlayerSpriteTypes.GunNeutral, torsoOffset);
-                            }
-                            else
-                            {
-                                _runningTorsoAnimation.Draw(spriteBatch, playerDirection, 1f, torsoOffset);                                
-                            }
-                            break;
-                    }
-                }
-                else
-                {
-                    if (gunDirection == GunDirection.StraightUp)
-                    {
-                        _idlelegs.Draw(spriteBatch, playerDirection, 0.9f);
-                        _playermiscsprites.Draw(spriteBatch, playerDirection, 1.0f, PlayerSpriteCollection.PlayerSpriteTypes.GunStraightUp, torsoOffset);
-                    }
-                    else
-                    {
-                        _idlelegs.Draw(spriteBatch, playerDirection, 0.9f);
-                        _playermiscsprites.Draw(spriteBatch, playerDirection, 1.0f, PlayerSpriteCollection.PlayerSpriteTypes.GunNeutral, torsoOffset);
-                        //idle.Draw(spriteBatch, playerDirection, 1f);
-                    }
-                }
-            }
+            RomPlayer.Draw(spriteBatch, _sheet, _pose.Frame, SpriteOrigin() - CurrentStage.CameraPosition, _pose.FlipHorizontally, _pose.CutBelowOrigin);
 
             base.Draw(spriteBatch);
 

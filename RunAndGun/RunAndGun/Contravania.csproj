@@ -12,6 +12,7 @@
 	</PropertyGroup>
 	<PropertyGroup>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<UseWindowsForms>true</UseWindowsForms>
 	</PropertyGroup>
 	<ItemGroup>
 		<Content Include="Icon.ico" />
@@ -22,21 +23,18 @@
 		<MonoGameContentReference Include="..\RunAndGunContent\RunAndGunContent.mgcb">
 			<Link>Content\RunAndGunContent.mgcb</Link>			
 		</MonoGameContentReference>
-		<MonoGameContentReference Include="..\..\ContraVania\ContraVania.mgcb">
-			<Link>Content\ContraVania.mgcb</Link>
-		</MonoGameContentReference>
-		<None Update="LevelMaps\Castlevania1-1-1.tmx">
+		<None Remove="appsettings.json" />
+		<Content Include="appsettings.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
-		<None Update="LevelMaps\Castlevania1-1-2.tmx">
+		</Content>
+		<None Update="appsettings.local.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
-		<None Update="LevelMaps\Contra1-1Jungle.tmx">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>Never</CopyToPublishDirectory>
 		</None>
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\TiledSharp-0.9.1r0\TiledSharp\TiledSharp.csproj" />
+		<ProjectReference Include="..\..\RomExtractor.Core\RomExtractor.Core.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.2.1105" />

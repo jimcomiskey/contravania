@@ -1,93 +1,203 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using RunAndGun.GameObjects;
+using SpriteSheets = RomExtractor.Core.SpriteSheets;
 
 namespace RunAndGun.Actors
 {
+    /// <summary>
+    /// The ROM's weapon item (weapon_item_routine_*) that a capsule or weapon box drops. It is thrown up and to the right, falls
+    /// back down, bounces off the screen's edges and walls, and lands on the first floor it finds. Its movement is counted in 60Hz
+    /// frames, in the ROM's 8.8 fixed point.
+    /// </summary>
     class PlayerItem : Enemy
     {
-        private Texture2D _imageTexture;
-        //private SoundEffect soundDestroyed;
+        // weapon_item_init_vel_tbl for horizontal levels: up 3 pixels per frame and right half a pixel per frame.
+        private const double Frame = 1000.0 / 60;
+        private const int LaunchVelocityY = -0x300, LaunchVelocityX = 0x80, Gravity = 0x10;
+        // The item lands when it is 8 pixels above the floor and then sinks 10 pixels.
+        private const int FloorProbe = 8, LandingDrop = 10;
+        // set_outdoor_weapon_item_vel and the bounce rules of weapon_item_routine_01.
+        private const int RemoveLeft = 8, BounceLeft = 0x18, BounceRight = 0xE8, WallProbe = 10, FloorMinimumY = 0x20, ScreenHeight = 256;
+        private const int FalconPaletteFrames = 8;
 
+        // The ROM's weapons in order, as exported by the capsules and weapon boxes.
+        private static readonly string[] Weapons = { "Rapid", "Machine", "Flame", "Spread", "Laser", "Barrier", "Falcon" };
+        private static readonly Vector2 SpriteOrigin = new Vector2(SpriteSheets.OriginX, SpriteSheets.OriginY);
+        // The sprites are 24x16 around the origin.
+        private static readonly Rectangle Box = new Rectangle(-12, -8, 24, 16);
+
+        private readonly Texture2D _sheet;
+        private readonly int _frame;
+        private readonly bool _flashes;
+
+        private double _elapsed;
+        private int _ticks;
+        private int _x, _y;
+        private int _velocityX = LaunchVelocityX, _velocityY = LaunchVelocityY;
+        private bool _landed;
+
+        public string ItemType { get; }
         public PlayerGun Gun { get; }
 
-        public PlayerItem(ContentManager content, Vector2 position, Stage stage, string itemType) : base(content, position, stage, itemType)
+        // The position is the ROM's: the item's origin, which is the center of its sprite.
+        public PlayerItem(ContentManager content, Vector2 position, Stage stage, string itemType, string itemSheet)
+            : base(content, position, stage, itemType)
         {
-            _imageTexture = content.Load<Texture2D>(string.Format("Sprites/Enemies/PlayerItem{0}", itemType));
-            ExplosionSound = content.Load<SoundEffect>("Sounds/playeritem");
-            ExplosionAnimation.Initialize(content.Load<Texture2D>("Sprites/Explosion1"), this.WorldPosition, 36, 36, 3, 150, Color.White, 1f, false, false, this.CurrentStage);
+            ItemType = itemType;
+            _frame = Array.IndexOf(Weapons, itemType);
+            if (_frame < 0)
+                throw new ArgumentException("Unknown weapon item " + itemType);
+            _flashes = itemType == "Falcon";
+
+            if (!RomData.TryLoadSprite(content, itemSheet, out _sheet))
+                throw new InvalidOperationException("The weapon items need the ROM-generated " + itemSheet);
+
+            _x = (int)position.X << 8;
+            _y = (int)position.Y << 8;
+            UpdatePosition();
+
+            ExplosionSound = GameSounds.ItemPickup;
             CollisionIsHazardous = false;
             VulnerableToBullets = false;
 
-            switch(itemType)
-            {                
-                case "MachineGun":
+            // The other weapons are not implemented yet, so picking them up does nothing to the player.
+            switch (itemType)
+            {
+                case "Machine":
                     Gun = new PlayerGun();
                     Gun.Initialize(content, GunType.MachineGun);
                     break;
-                case "RapidGun":
+                case "Rapid":
                     Gun = new PlayerGun();
-                    Gun.GunType = GunType.Rapid;                    
+                    Gun.GunType = GunType.Rapid;
                     break;
-                case "SpreadGun":
+                case "Spread":
                     Gun = new PlayerGun();
                     Gun.Initialize(content, GunType.Spread);
                     break;
             }
-
-            Velocity.X = 0.7f;
-            IsOnGround = true;
-            JumpInProgress = true;
-            IsJumping = true;
-
-            JumpLaunchVelocity = -1200f;
-            GravityAcceleration = 300f;
-            MaxJumpTime = 0.6f;
-
         }
+
+        private Vector2 Origin
+        {
+            get { return new Vector2(_x >> 8, _y >> 8); }
+        }
+
+        private void UpdatePosition()
+        {
+            WorldPosition = Origin - SpriteOrigin;
+        }
+
         public override Rectangle BoundingBox(Vector2 proposedPosition)
         {
-            return new Rectangle((int)WorldPosition.X, (int)WorldPosition.Y, _imageTexture.Width, _imageTexture.Height);
+            return new Rectangle((int)proposedPosition.X + SpriteSheets.OriginX + Box.Left, (int)proposedPosition.Y + SpriteSheets.OriginY + Box.Top, Box.Width, Box.Height);
         }
 
         public override void ApplyPhysics(CVGameTime gameTime)
         {
-            base.ApplyPhysics(gameTime);
-
-            if (!this.IsJumping && this.IsOnGround)
-            {
-                this.Velocity.X = 0;
-            }
+            // the item moves on its own.
         }
+
         public override void Move(CVGameTime gameTime)
         {
-            // aside from physics (gravity), capsules do not move            
+            _elapsed += gameTime.ElapsedGameTime.TotalMilliseconds;
+            while (_elapsed >= Frame && Active)
+            {
+                _elapsed -= Frame;
+                Tick();
+            }
+            UpdatePosition();
         }
+
+        // One 60Hz frame of weapon_item_routine_01 (flying and falling) or weapon_item_routine_02 (landed).
+        private void Tick()
+        {
+            _ticks++;
+
+            // set_outdoor_weapon_item_vel: the item stays where it is in the world, and is removed when it leaves the screen.
+            _x += _velocityX;
+            _y += _velocityY;
+            if ((_x >> 8) - CurrentStage.CameraPosition.X < RemoveLeft || (_y >> 8) >= ScreenHeight)
+            {
+                Active = false;
+                return;
+            }
+
+            if (_landed)
+            {
+                if (!GroundBelow())
+                    _landed = false;
+                return;
+            }
+
+            // The ROM does not look for floors while the item rises or is above the top of the screen.
+            if ((_y >> 8) >= FloorMinimumY && _velocityY >= 0 && GroundBelow())
+            {
+                _y += LandingDrop << 8;
+                _velocityX = 0;
+                _velocityY = 0;
+                _landed = true;
+                return;
+            }
+
+            float screenX = (_x >> 8) - CurrentStage.CameraPosition.X;
+            if (_velocityX < 0)
+            {
+                if (screenX < BounceLeft || SolidAt(-WallProbe))
+                    _velocityX = -_velocityX;
+            }
+            else if (screenX >= BounceRight || SolidAt(WallProbe))
+            {
+                _velocityX = -_velocityX;
+            }
+            _velocityY += Gravity;
+        }
+
+        private StageTile TileAt(int x, int y)
+        {
+            return CurrentStage.getStageTileByGridPosition((int)Math.Floor((float)x / CurrentStage.TileWidth), (int)Math.Floor((float)y / CurrentStage.TileHeight));
+        }
+
+        private bool GroundBelow()
+        {
+            StageTile tile = TileAt(_x >> 8, (_y >> 8) + FloorProbe);
+            return tile != null && (tile.IsImpassable() || tile.IsPlatform());
+        }
+
+        private bool SolidAt(int offsetX)
+        {
+            StageTile tile = TileAt((_x >> 8) + offsetX, Math.Max(_y >> 8, 0x10));
+            return tile != null && tile.IsImpassable();
+        }
+
         public override void Draw(SpriteBatch spriteBatch)
         {
-            spriteBatch.Draw(_imageTexture, new Rectangle((int)ScreenPosition.X, (int)ScreenPosition.Y, _imageTexture.Width, _imageTexture.Height), Color.White);
+            // The ROM hides the item while it is above the top of the screen.
+            if (_y < 0)
+                return;
+
+            int frame = _flashes ? SpriteSheets.FalconFrame + ((_ticks / FalconPaletteFrames) % SpriteSheets.FalconPalettes) : _frame;
+            var destination = new Rectangle((int)ScreenPosition.X, (int)ScreenPosition.Y, SpriteSheets.CellWidth, SpriteSheets.CellHeight);
+            var source = new Rectangle(frame * SpriteSheets.CellWidth, 0, SpriteSheets.CellWidth, SpriteSheets.CellHeight);
+            spriteBatch.Draw(_sheet, destination, source, Color.White);
+
             base.Draw(spriteBatch);
         }
 
         protected override void UpdateAnimations(CVGameTime gameTime)
         {
-            //
+            // do nothing.
         }
+
+        // Picking up an item does not explode it.
         public override void Die(CVGameTime gameTime)
         {
-            //soundDestroyed.Play();
-            ExplosionSound.Play();
-            
-            base.Die(gameTime);
-
-            
-
+            RomAudio.PlayEffect(ExplosionSound);
+            Active = false;
         }
     }
 }
