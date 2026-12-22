@@ -157,11 +157,67 @@ namespace RunAndGun
             RomAudio.Shutdown();
         }
 
+        // Lines fit the 32-character-wide ROM font. Shows both the mapped Xbox-style buttons the game
+        // uses and the raw joystick buttons, so an unusual USB controller's layout can be identified.
+        private static List<string> GetGamePadDebugLines()
+        {
+            var lines = new List<string>();
+
+            GamePadState pad = GamePad.GetState(PlayerIndex.One);
+            var padButtons = new List<string>();
+            foreach (Buttons button in Enum.GetValues(typeof(Buttons)))
+            {
+                if (pad.IsButtonDown(button))
+                    padButtons.Add(button.ToString());
+            }
+            lines.Add(Truncate("PAD " + string.Join(" ", padButtons), 32));
+
+            int joystickIndex = Joystick.LastConnectedIndex;
+            if (joystickIndex < 0)
+            {
+                lines.Add("NO RAW JOYSTICK");
+                return lines;
+            }
+
+            JoystickCapabilities caps = Joystick.GetCapabilities(joystickIndex);
+            lines.Add(Truncate(string.Format("{0} GP{1}", caps.DisplayName, caps.IsGamepad ? "Y" : "N"), 32));
+
+            JoystickState joystick = Joystick.GetState(joystickIndex);
+            var joystickButtons = new List<string>();
+            for (int i = 0; i < joystick.Buttons.Length; i++)
+            {
+                if (joystick.Buttons[i] == ButtonState.Pressed)
+                    joystickButtons.Add(i.ToString());
+            }
+            lines.Add(Truncate("BTN " + string.Join(" ", joystickButtons), 32));
+
+            var axes = new List<string>();
+            for (int i = 0; i < joystick.Axes.Length; i++)
+                axes.Add(joystick.Axes[i].ToString());
+            lines.Add(Truncate("AXES " + string.Join(" ", axes), 32));
+
+            var hats = new List<string>();
+            for (int i = 0; i < joystick.Hats.Length; i++)
+                hats.Add(string.Format("{0}{1}{2}{3}",
+                    joystick.Hats[i].Up == ButtonState.Pressed ? "U" : "",
+                    joystick.Hats[i].Down == ButtonState.Pressed ? "D" : "",
+                    joystick.Hats[i].Left == ButtonState.Pressed ? "L" : "",
+                    joystick.Hats[i].Right == ButtonState.Pressed ? "R" : ""));
+            lines.Add(Truncate("HAT " + string.Join(" ", hats), 32));
+
+            return lines;
+        }
+
+        private static string Truncate(string text, int maxLength)
+        {
+            return text.Length <= maxLength ? text : text.Substring(0, maxLength);
+        }
+
         protected override void Update(GameTime gameTime)
         {
             RomAudio.Update();
 
-            if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || Microsoft.Xna.Framework.Input.Keyboard.GetState().IsKeyDown(Keys.Escape))
+            if (Microsoft.Xna.Framework.Input.Keyboard.GetState().IsKeyDown(Keys.Escape))
                 this.Exit();
 
             var cvGameTime = new CVGameTime(gameTime);
@@ -395,6 +451,13 @@ namespace RunAndGun
                             StageTile debugTile = _currentStage.getStageTileByGridPosition(debugCol, debugRow);
                             _font.DrawString(_spriteBatch, string.Format("TILE X{0} Y{1} S{2}.{3}", debugCol, debugRow, debugCol / 8, debugCol % 8), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 60), Color.Yellow);
                             _font.DrawString(_spriteBatch, debugTile?.CollisionType.ToString() ?? "off map", new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y + 80), Color.Yellow);
+
+                            int inputLineY = GraphicsDevice.Viewport.TitleSafeArea.Y + 100;
+                            foreach (string inputLine in GetGamePadDebugLines())
+                            {
+                                _font.DrawString(_spriteBatch, inputLine, new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, inputLineY), Color.White);
+                                inputLineY += 10;
+                            }
                         }
 
                         break;
