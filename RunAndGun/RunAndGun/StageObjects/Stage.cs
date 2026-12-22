@@ -926,13 +926,16 @@ namespace RunAndGun
                             // if item acquired is a Gun, equip it to the player.
                             if (((PlayerItem)ActiveEnemies[i]).Gun != null)
                             {
-                                if (((PlayerItem)ActiveEnemies[i]).Gun.GunType == GunType.Rapid)
+                                var itemGun = ((PlayerItem)ActiveEnemies[i]).Gun;
+                                if (itemGun.GunType == GunType.Rapid)
                                 {
                                     player.Gun.Rapid = true;
                                 }
-                                else
+                                else if (itemGun.GunType != player.Gun.GunType)
                                 {
-                                    player.Gun = ((PlayerItem)ActiveEnemies[i]).Gun;
+                                    // Picking up the weapon the player already has changes nothing; a different one drops rapid fire.
+                                    itemGun.TakeOver(player.Gun);
+                                    player.Gun = itemGun;
                                 }
                             }
                             ActiveEnemies[i].Die(gameTime);

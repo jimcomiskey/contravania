@@ -201,8 +201,6 @@ namespace RunAndGun.Actors
 
             if (!_game.GamePaused)
             {
-                this.Gun.Update(gameTime);
-
                 if (_spawnTimeRemaining > 0)
                     _spawnTimeRemaining -= (float)gameTime.ElapsedGameTime.TotalSeconds;
 
@@ -777,15 +775,11 @@ namespace RunAndGun.Actors
 
                 #region Fire gun if button pressed
 
-                if (((!PreviousInputState.WeaponButtonPressed || Gun.Automatic) && CurrentInputState.WeaponButtonPressed) &&
-                    // firing gun (note: player cannot fire gun while underwater, or aim down while wading)
-                    !(this._isInWater && this._isProne) &&
+                // firing gun (note: player cannot fire gun while underwater, or aim down while wading)
+                if (!(this._isInWater && this._isProne) &&
                     !(IsWading && gunDirection == GunDirection.Low))
                 {
-                    if (this.Gun.RecoilTimeRemaining <= 0)
-                    {
-                        FireGun(Gun);
-                    }
+                    UpdateGun(Gun);
                 }
                 #endregion
 
@@ -1294,51 +1288,34 @@ namespace RunAndGun.Actors
             }
 
             // player loses special gun if they die.
-            if (Gun.GunType != GunType.Standard)
+            if (Gun.GunType != GunType.Standard || Gun.Rapid)
             {
-                Gun = new PlayerGun();
-                Gun.Initialize(_game.Content, GunType.Standard);
+                var standard = new PlayerGun();
+                standard.Initialize(_game.Content, GunType.Standard);
+                standard.TakeOver(Gun);
+                Gun = standard;
             }
         }
-        private void FireGun(PlayerGun gun)
+
+        // Runs once a frame, as the ROM's check_player_fire does.
+        private void UpdateGun(PlayerGun gun)
         {
-            int gunAngle = 90;
+            bool buttonDown = CurrentInputState.WeaponButtonPressed;
+            bool buttonPressed = buttonDown && !PreviousInputState.WeaponButtonPressed;
 
-            if (this._isProne)
-            {
-                gunAngle = 90;
-            }
-            else if (gunDirection == GunDirection.StraightUp)
-            {
-                gunAngle = 0;
-            }
-            else if (gunDirection == GunDirection.High)
-            {
-                gunAngle = 65;
-            }
-            else if (gunDirection == GunDirection.Low)
-            {
-                gunAngle = 130;
-            }
-            else if (gunDirection == GunDirection.StraightDown)
-            {
-                gunAngle = 180;
-            }
-
-            if (playerDirection == PlayerDirection.Left)
-            {
-                gunAngle = 360 - gunAngle;
-            }
+            int aim = RomPlayer.AimCode(JumpInProgress, playerDirection == PlayerDirection.Left, _isProne, CurrentAim());
 
             // Bullets start where the ROM puts them, which is their center.
-            Point offset = RomPlayer.BulletOffset(JumpInProgress, playerDirection == PlayerDirection.Left, _isProne, CurrentAim());
+            Point offset = RomPlayer.BulletOffset(JumpInProgress, aim);
             Vector2 origin = SpriteOrigin();
             Vector2 gunBarrelLocation = new Vector2(origin.X + offset.X, origin.Y + offset.Y);
 
-            _pose.StartRecoil();
-
-            var projectiles = gun.Fire(gunBarrelLocation, gunAngle, CurrentStage);            
-            CurrentStage.Projectiles.AddRange(projectiles);
+            var projectiles = gun.Update(buttonDown, buttonPressed, gunBarrelLocation, aim, CurrentStage);
+            if (projectiles.Count > 0)
+            {
+                _pose.StartRecoil();
+                CurrentStage.Projectiles.AddRange(projectiles);
+            }
         }
 
         public override void Draw(SpriteBatch spriteBatch)

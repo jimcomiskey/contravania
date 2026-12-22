@@ -41,6 +41,12 @@ namespace RunAndGun.GameObjects
 
         public const int DefaultDamage = 2;
 
+        // Frames the projectile waits before its first move (the ROM's player bullets spend their first frame being set up).
+        public int DelayFrames;
+
+        // When set, the projectile ends once its screen position leaves this area instead of the screen's edges.
+        public Rectangle? ActiveArea;
+
         // Lobbed projectiles (such as the boss's bombs) fall with this acceleration (pixels per frame, each frame) and
         // burst when they reach ExplodeScreenY; they are allowed to arc above the top of the screen.
         public float Gravity;
@@ -91,14 +97,18 @@ namespace RunAndGun.GameObjects
 
             double radians = (Math.PI / 180) * angle;
 
+            Initialize(animation, hitsound, position, new Vector2((float)Math.Sin(radians), -(float)Math.Cos(radians)) * p_projectileSpeed, stage);
+        }
 
+        public void Initialize(Animation animation, int hitsound, Vector2 position, Vector2 velocity, Stage stage)
+        {
             _image = animation;
             _soundProjectileHit = hitsound;
             _currentStage = stage;
-            WorldPosition = position;            
+            WorldPosition = position;
 
-            Velocity = new Vector2((float)Math.Sin(radians), -(float)Math.Cos(radians)) * p_projectileSpeed;
-            _projectileSpeed = p_projectileSpeed;
+            Velocity = velocity;
+            _projectileSpeed = velocity.Length();
 
             Active = true;
 
@@ -153,6 +163,12 @@ namespace RunAndGun.GameObjects
 
         public void Update(CVGameTime gameTime, Vector2 cameraPosition)
         {
+            if (DelayFrames > 0)
+            {
+                DelayFrames--;
+                return;
+            }
+
             Velocity.Y += Gravity;
             WorldPosition += Velocity;
 
@@ -168,6 +184,14 @@ namespace RunAndGun.GameObjects
                 Active = false;
                 if (Exploded != null)
                     Exploded(this);
+                return;
+            }
+
+            if (ActiveArea.HasValue)
+            {
+                var pixel = new Point((int)Math.Floor(ScreenPosition.X), (int)Math.Floor(ScreenPosition.Y));
+                if (!ActiveArea.Value.Contains(pixel))
+                    Active = false;
                 return;
             }
 
