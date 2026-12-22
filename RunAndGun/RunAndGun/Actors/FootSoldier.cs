@@ -104,6 +104,12 @@ namespace RunAndGun.Actors
             return new Rectangle((int)proposedPosition.X + SpriteSheets.OriginX + box.Left, top, box.Width, feet - top);
         }
 
+        public override Rectangle BulletBox()
+        {
+            Rectangle box = _crouching ? _crouchingBox : _standingBox;
+            return new Rectangle((int)Origin.X + box.Left, (int)Origin.Y + box.Top, box.Width, box.Height);
+        }
+
         public override void Move(CVGameTime gameTime)
         {
             if (IsOnGround)

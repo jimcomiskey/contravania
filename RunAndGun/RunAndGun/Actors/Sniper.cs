@@ -88,6 +88,11 @@ namespace RunAndGun.Actors
             return new Rectangle((int)proposedPosition.X + 7, (int)proposedPosition.Y + 10, BoxWidth - 12, BoxHeight - 10);
         }
 
+        public override Rectangle BulletBox()
+        {
+            return RomPlayerBoxes.BulletRegion(RomCollisionCode, new Point((int)RomOrigin.X, (int)RomOrigin.Y));
+        }
+
         public override Vector2 RomOrigin { get { return WorldPosition + SpriteOrigin; } }
 
         public override int RomCollisionCode { get { return RomPlayerBoxes.Man; } }

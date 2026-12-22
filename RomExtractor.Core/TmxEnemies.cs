@@ -12,11 +12,11 @@ public static class TmxEnemies {
     }
 
     // The flying capsule (flying_capsule_routine_00) ignores its spawn X: it appears at screen X #$10 when the scroll reaches the trigger,
-    // which is #$E0 left of the spawn X. Its object is placed at that origin, with the top left of the object on the ROM's position.
+    // which is #$E0 left of the spawn X. Its object is placed at that origin, raised by RomEnemyYOffset like every ROM sprite position.
     const int CapsuleType = 3, CapsuleAppearOffset = -0xE0, CapsuleHeight = 14;
 
     static readonly Dictionary<int, Actor> Actors = new() {
-        [CapsuleType] = new("Capsule", 24, CapsuleHeight, CapsuleAppearOffset, CapsuleHeight),
+        [CapsuleType] = new("Capsule", 24, CapsuleHeight, CapsuleAppearOffset, CapsuleHeight - RomEnemyYOffset),
         [5] = new("FootSoldier", 32, 48, null, 16),
         [6] = new("Sniper", 24, 40),
     };

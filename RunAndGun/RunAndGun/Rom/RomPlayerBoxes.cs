@@ -43,6 +43,25 @@ namespace RunAndGun
             }
         }
 
+        /// <summary>The box a player's bullet is tested against (table 04), for the codes whose enemies don't export it with the stage.</summary>
+        public static Rectangle BulletRegion(int collisionCode, Point enemyOrigin)
+        {
+            switch (collisionCode)
+            {
+                case Man: return new Rectangle(enemyOrigin.X - 0x0B, enemyOrigin.Y - 0x12, 0x16, 0x24);
+                default: throw new NotSupportedException("The bullet box of enemy code " + collisionCode + " has not been added yet.");
+            }
+        }
+
+        /// <summary>
+        /// Whether a player's bullet, a single point, is inside a bullet box. The ROM subtracts with the carry clear (bullet_enemy_collision_test),
+        /// so the box includes its bottom and right edge instead of its top and left ones.
+        /// </summary>
+        public static bool BulletInside(Rectangle box, Point bullet)
+        {
+            return bullet.X > box.Left && bullet.X <= box.Right && bullet.Y > box.Top && bullet.Y <= box.Bottom;
+        }
+
         /// <summary>The area the player's origin has to be in to touch an enemy with the given origin and collision code.</summary>
         public static Rectangle Region(int playerState, int collisionCode, Point enemyOrigin)
         {

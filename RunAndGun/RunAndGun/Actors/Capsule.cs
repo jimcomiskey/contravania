@@ -17,7 +17,7 @@ namespace RunAndGun.Actors
     {
         // flying_capsule_vel_tbl: 1.5 pixels per frame to the right, starting at the bottom of the wave: #$20 below the spawn height.
         private const float Speed = 1.5f;
-        private const int StartDepth = 0x20, AppearX = 0x10;
+        private const int StartDepth = 0x20, AppearX = 0x10, SpawnScreenX = 0xF0, FirstDrawnFrame = 3;
         // set_flying_capsule_path: the spring pulls twice the distance from the spawn height, in 1/256 pixel per frame.
         private const int SpringPull = 2;
         private static readonly Vector2 SpriteOrigin = new Vector2(SpriteSheets.OriginX, SpriteSheets.OriginY);
@@ -33,8 +33,9 @@ namespace RunAndGun.Actors
         private float _x;
         private int _y;
         private int _velocityY;
+        private int _frames;
 
-        // The position is the ROM's: the capsule's origin, at the height it appears.
+        // The position is the ROM's capsule origin, in the engine's coordinates (the ROM's sprite coordinates are 16px below them).
         public Capsule(ContentManager content, Vector2 position, Stage stage, IDictionary<string, string> properties)
             : base(content, position, stage, "Capsule")
         {
@@ -78,20 +79,35 @@ namespace RunAndGun.Actors
             return new Rectangle((int)proposedPosition.X + SpriteSheets.OriginX + _box.Left, (int)proposedPosition.Y + SpriteSheets.OriginY + _box.Top, _box.Width, _box.Height);
         }
 
-        // The capsule appears at the left edge of the screen once the scroll reaches its trigger.
+        // The ROM creates the capsule at the right edge of the screen when the scroll reaches its trigger. It does nothing that frame.
         public override bool SpawnConditionsMet()
         {
             if (CurrentStage.CameraPosition.X < _triggerX)
                 return false;
 
-            _x = CurrentStage.CameraPosition.X + AppearX;
+            _x = CurrentStage.CameraPosition.X + SpawnScreenX;
+            _y = _spawnY << 8;
             UpdatePosition();
             return true;
         }
 
         public override void Move(CVGameTime gameTime)
         {
-            Tick();
+            // flying_capsule_routine_00 runs the frame after it is created: it puts the capsule at the left edge, with no movement.
+            // flying_capsule_routine_01 starts moving and drawing it the frame after that.
+            if (_frames == 1)
+            {
+                _x = CurrentStage.CameraPosition.X + AppearX;
+                _y = (_spawnY + StartDepth) << 8;
+                _velocityY = 0;
+            }
+            else if (_frames > 1)
+            {
+                Tick();
+            }
+
+            if (_frames < FirstDrawnFrame)
+                _frames++;
             UpdatePosition();
         }
 
@@ -126,6 +142,9 @@ namespace RunAndGun.Actors
 
         public override void Draw(SpriteBatch spriteBatch)
         {
+            if (_frames < FirstDrawnFrame)
+                return;
+
             var destination = new Rectangle((int)ScreenPosition.X, (int)ScreenPosition.Y, SpriteSheets.CellWidth, SpriteSheets.CellHeight);
             var source = new Rectangle(SpriteSheets.CapsuleFrame * SpriteSheets.CellWidth, 0, SpriteSheets.CellWidth, SpriteSheets.CellHeight);
             spriteBatch.Draw(_sheet, destination, source, Color.White);

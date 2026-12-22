@@ -836,6 +836,19 @@ namespace RunAndGun
 
                 FillDebug(spriteBatch, new Rectangle(player.HitPoint.X - 1, player.HitPoint.Y - 1, 3, 3), Color.Yellow);
             }
+
+            // Where the player's bullets count as hitting: the bullet is the white dot, and the box of each enemy that can be shot is green.
+            foreach (Enemy enemy in ActiveEnemies)
+            {
+                if (!enemy.VulnerableToBullets)
+                    continue;
+                Rectangle box = enemy.BulletBox();
+                OutlineDebug(spriteBatch, new Rectangle(box.X + 1, box.Y + 1, box.Width, box.Height), Color.LimeGreen);
+            }
+            foreach (Projectile bullet in Projectiles)
+            {
+                FillDebug(spriteBatch, new Rectangle((int)bullet.WorldPosition.X, (int)bullet.WorldPosition.Y, 1, 1), Color.White);
+            }
         }
 
         // Impassable = red, Platform = green, HalfDrop = yellow, Water = blue, Stairs = magenta.
@@ -948,26 +961,19 @@ namespace RunAndGun
         private void HandleCollisions(CVGameTime gameTime, List<Player> players)
         {
             Rectangle rectangle1;
-            Rectangle rectangle2;
             Rectangle playerBoundingBox;
 
             // Player Projectile vs Enemy Collision
             for (int i = 0; i < Projectiles.Count; i++)
             {
-                rectangle1 = new Rectangle((int)Projectiles[i].WorldPosition.X -
-                    Projectiles[i].Width() / 2, (int)Projectiles[i].WorldPosition.Y -
-                    Projectiles[i].Height() / 2, Projectiles[i].Width(), Projectiles[i].Height());
-                //foreach (var enemy in ActiveEnemies.ToList()) // .Where(e => e.VulnerableToBullets))
-                for (int j = ActiveEnemies.Count - 1; j >= 0;  j--)
+                // The ROM tests the bullet's position, a single point, against the enemy's bullet box; a bullet that hit stops there.
+                Point bulletPoint = new Point((int)Projectiles[i].WorldPosition.X, (int)Projectiles[i].WorldPosition.Y);
+                for (int j = ActiveEnemies.Count - 1; j >= 0 && Projectiles[i].Active; j--)
                 {
                     Enemy enemy = ActiveEnemies[j];
                     if (enemy.VulnerableToBullets)
                     {
-                        // Create the rectangles we need to determine if we collided with each other
-                        rectangle2 = enemy.BoundingBox();
-
-                        // Determine if the two objects collided with each other
-                        if (rectangle1.Intersects(rectangle2))
+                        if (RomPlayerBoxes.BulletInside(enemy.BulletBox(), bulletPoint))
                         {
                             if (!enemy.BulletProof)
                             {

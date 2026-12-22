@@ -107,6 +107,13 @@ namespace RunAndGun.Actors
             get { throw new NotSupportedException(GetType().Name + " has no ROM collision code."); }
         }
 
+        // The ROM's bullet collision box (table 04 of collision_box_codes), which the player's bullets are tested against.
+        // Enemies whose bounding box already is that box (the boss wall pieces and the capsule) need no override.
+        public virtual Rectangle BulletBox()
+        {
+            return BoundingBox();
+        }
+
         public virtual bool SpawnConditionsMet()
         {
             return this.BoundingBox().Intersects(CurrentStage.ScreenCoordinates());
