@@ -1,0 +1,42 @@
+name: PR commit list
+
+# Keeps a bullet list of the pull request's commits in its description, between the
+# commits:start and commits:end markers (added at the end if the description has none).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  list-commits:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update the description with the commit list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          commits=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" \
+            --jq '.[] | "- " + (.commit.message | split("\n")[0]) + " (`" + .sha[0:7] + "`)"')
+          body=$(gh api "repos/$REPO/pulls/$PR" --jq '.body // ""')
+
+          start='<!-- commits:start -->'
+          end='<!-- commits:end -->'
+          block="$start"$'\n'"$commits"$'\n'"$end"
+
+          if [[ "$body" == *"$start"* && "$body" == *"$end"* ]]; then
+            before=${body%%"$start"*}
+            after=${body#*"$end"}
+            new="$before$block$after"
+          else
+            new="$body"$'\n\n'"## Commits"$'\n\n'"$block"
+          fi
+
+          jq -n --arg body "$new" '{body: $body}' \
+            | gh api --method PATCH "repos/$REPO/pulls/$PR" --input -

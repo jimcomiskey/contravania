@@ -2,9 +2,11 @@
 
 <!-- What does this change, and why? Mention the version it belongs to, e.g. 0.3.0. -->
 
-## Changes
+## Commits
 
--
+<!-- Filled in automatically from the PR's commits; leave these markers in place. -->
+<!-- commits:start -->
+<!-- commits:end -->
 
 ## How it was tested
 
