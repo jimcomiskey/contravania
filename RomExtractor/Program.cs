@@ -3,6 +3,13 @@
 //
 // Usage: RomExtractor <rom.nes> <outDir> [startFrame=180] [frame1 frame2 ...]
 
+if (args.Length > 0 && args[0] == "playertrace") {
+    // playertrace <toFrame> <script> [fromFrame=0] [startFrame=300]: per-frame player state while playing a scripted input, e.g. "300-900:R,400-402:A".
+    // Starting before about frame 300 interrupts the attract mode and ends up in a two player game.
+    PlayerTrace.Run(@"C:\games\nes\Contra (USA).nes", int.Parse(args[1]), args[2], args.Length > 3 ? int.Parse(args[3]) : 0, args.Length > 4 ? int.Parse(args[4]) : 300);
+    return;
+}
+
 if (args.Length > 0 && args[0] == "soundscan") {
     // soundscan: records every sound ID alone through the game's driver and summarizes it.
     var ssPrg = new Cartridge(@"C:\games\nes\Contra (USA).nes").prgROM;

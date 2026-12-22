@@ -11,11 +11,10 @@ namespace RunAndGun.Actors
     /// <summary>
     /// The ROM's flying capsule (flying_capsule_routine_*). It appears at the left of the screen when the scroll reaches its trigger,
     /// flies right at a constant speed and bobs up and down like a spring, and drops the weapon item it carries when it is shot.
-    /// Its movement is counted in 60Hz frames, in the ROM's 8.8 fixed point.
+    /// Its movement is counted in 60Hz frames, one per update, in the ROM's 8.8 fixed point.
     /// </summary>
     class Capsule : Enemy
     {
-        private const double Frame = 1000.0 / 60;
         // flying_capsule_vel_tbl: 1.5 pixels per frame to the right, starting at the bottom of the wave: #$20 below the spawn height.
         private const float Speed = 1.5f;
         private const int StartDepth = 0x20, AppearX = 0x10;
@@ -31,7 +30,6 @@ namespace RunAndGun.Actors
         private readonly int _spawnY;
         private readonly float _triggerX;
 
-        private double _elapsed;
         private float _x;
         private int _y;
         private int _velocityY;
@@ -93,12 +91,7 @@ namespace RunAndGun.Actors
 
         public override void Move(CVGameTime gameTime)
         {
-            _elapsed += gameTime.ElapsedGameTime.TotalMilliseconds;
-            while (_elapsed >= Frame)
-            {
-                _elapsed -= Frame;
-                Tick();
-            }
+            Tick();
             UpdatePosition();
         }
 

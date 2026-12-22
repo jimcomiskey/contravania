@@ -40,6 +40,29 @@ namespace RunAndGun.Actors
         // The ROM leaves the player lying dead for a while before the next life starts; this is 1.2 seconds, at 60 frames per second.
         private const int DeathDuration = 72;
 
+        // Horizontal screen positions of the ROM's player origin: the stage scrolls once he passes the scroll point (shifted right with two players),
+        // and he can't walk further left or right than the outer limits. CenterOffsetX is the origin's distance from WorldPosition.X while standing.
+        private const int CenterOffsetX = 15, RomMinScreenX = 0x1A, RomMaxScreenX = 0xE6, RomScrollPoint = 0x80, RomTwoPlayerScrollPoint = 0xB0, RomOtherPlayerMinScreenX = 0x21, RomSpawnScreenX = 48;
+
+        private bool IsInPlay { get { return LifeCount > 0; } }
+
+        private float ScrollPointX()
+        {
+            foreach (Player other in CurrentStage.Players)
+                if (other != this && other.IsInPlay)
+                    return RomTwoPlayerScrollPoint;
+            return RomScrollPoint;
+        }
+
+        // The ROM won't scroll the stage when the other player would be left behind at the edge of the screen.
+        private bool CanScrollStage()
+        {
+            foreach (Player other in CurrentStage.Players)
+                if (other != this && other.IsInPlay && other.WorldPosition.X + CenterOffsetX - CurrentStage.CameraPosition.X < RomOtherPlayerMinScreenX)
+                    return false;
+            return true;
+        }
+
         #region Content Objects
 
         private Texture2D _sheet;
@@ -318,7 +341,7 @@ namespace RunAndGun.Actors
         {
             //Position.X = currentStage.CameraPosition + new Vector2(5, 0);
             playerDirection = PlayerDirection.Right;
-            WorldPosition = CurrentStage.CameraPosition + new Vector2(5, 0);
+            WorldPosition = CurrentStage.CameraPosition + new Vector2(RomSpawnScreenX - CenterOffsetX, 0);
             //Position.Y = 0;
             this.WorldPosition.Y = 0;
             WorldPosition.Y = 0;
@@ -869,17 +892,17 @@ namespace RunAndGun.Actors
             // do not allow player to move off left side of camera view.
             if (_bossExitPhase == BossExitPhase.None)
             {
-                this.WorldPosition.X = MathHelper.Clamp(this.WorldPosition.X, CurrentStage.CameraPosition.X, this.WorldPosition.X);
+                float cameraX = CurrentStage.CameraPosition.X;
+                this.WorldPosition.X = MathHelper.Clamp(this.WorldPosition.X, cameraX + RomMinScreenX - CenterOffsetX, cameraX + RomMaxScreenX - CenterOffsetX);
 
-                if (!CurrentStage.AutoScroll)
+                if (!CurrentStage.AutoScroll && CanScrollStage())
                 {
-                    if (this.WorldPosition.X > this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3))
-                        CurrentStage.CameraPosition.X += this.WorldPosition.X - (this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3));
+                    // Like the ROM, the player stays at the scroll point while the stage moves by however far he walks past it.
+                    float overshoot = this.WorldPosition.X + CenterOffsetX - (cameraX + ScrollPointX());
+                    if (overshoot > 0)
+                        CurrentStage.CameraPosition.X += overshoot;
 
-                    if (this.WorldPosition.X > (this.CurrentStage.MapWidth * CurrentStage.TileWidth - Game.iScreenModelWidth ))
-                    {
-                        CurrentStage.AutoScroll = true;
-                    }
+                    CurrentStage.BeginAutoScrollIfAtStageEnd();
                 }
             }
 

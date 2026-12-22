@@ -102,6 +102,17 @@ namespace RunAndGun
         }
 
 
+        // The ROM scrolls one screen at 1 pixel per frame to reveal the boss, starting 0x60 pixels before the last screen.
+        private const int AutoScrollDistance = 0x60;
+
+        private float LastCameraX { get { return TileWidth * (MapWidth - 1) - Game.iScreenModelWidth; } }
+
+        public void BeginAutoScrollIfAtStageEnd()
+        {
+            if (!AutoScroll && CameraPosition.X >= LastCameraX - AutoScrollDistance)
+                AutoScroll = true;
+        }
+
         public Stage(ContentManager content)
         {
             CameraPosition = new Vector2(0, 0);
@@ -817,8 +828,8 @@ namespace RunAndGun
 
                 if (AutoScroll)
                 {
-                    if (CameraPosition.X + Game.iScreenModelWidth < TileWidth * (MapWidth - 1))
-                        CameraPosition.X += 1.2f;
+                    if (CameraPosition.X < LastCameraX)
+                        CameraPosition.X = Math.Min(CameraPosition.X + 1f, LastCameraX);
                 }
 
                 if (!Game.LaunchParameters.ContainsKey("DoNotSpawnEnemies"))
