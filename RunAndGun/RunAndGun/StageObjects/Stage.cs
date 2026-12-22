@@ -1113,10 +1113,12 @@ namespace RunAndGun
             //    }
             //}
 
+            bool onlyCapsules = Game.LaunchParameters.ContainsKey("OnlySpawnCapsules");
+
             for (int i = waitingEnemies.Count-1; i >= 0; i--)
             {
                 Enemy e = waitingEnemies[i];
-                if (e.SpawnConditionsMet())
+                if (e.SpawnConditionsMet() && (!onlyCapsules || e is Capsule))
                 {
                     ActiveEnemies.Add(e);
                     waitingEnemies.Remove(e);

@@ -24,6 +24,9 @@ namespace RunAndGun
     // WindowedMode
     // StartupStage
     // DoNotSpawnEnemies - when setting is present, do not spawn enemies
+    // OnlySpawnCapsules - when setting is present, the capsules are the only enemies that spawn
+    // StartingWeapon - Standard (default), Machine or Spread
+    // StartingRapid - when true, the player starts with rapid fire
     // DoNotSpawnRandomEnemies
     //
 

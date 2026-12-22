@@ -139,11 +139,31 @@ namespace RunAndGun.Actors
             // X, Y - Y velocity is 0.0 by default, and increases/decreases depending on if player is jumping or falling.
             Velocity = new Vector2(0.0f, 0.0f);
 
-            Gun = new PlayerGun();
-            Gun.Initialize(game.Content, GunType.Standard);
+            Gun = CreateStartingGun(game);
 
             _USBGamePadId = Guid.Empty;
             
+        }
+
+        // StartingWeapon (Standard, Machine or Spread) and StartingRapid are debugging settings; a bad value is an error.
+        private static PlayerGun CreateStartingGun(Game game)
+        {
+            GunType gunType = GunType.Standard;
+            if (game.LaunchParameters.TryGetValue("StartingWeapon", out string weapon))
+            {
+                gunType = weapon switch
+                {
+                    "Standard" => GunType.Standard,
+                    "Machine" => GunType.MachineGun,
+                    "Spread" => GunType.Spread,
+                    _ => throw new InvalidOperationException($"StartingWeapon '{weapon}' must be Standard, Machine or Spread.")
+                };
+            }
+
+            var gun = new PlayerGun();
+            gun.Initialize(game.Content, gunType);
+            gun.Rapid = game.LaunchParameters.TryGetValue("StartingRapid", out string rapid) && rapid == "true";
+            return gun;
         }
         //public void InitializeJoystick(Guid joystickId, DirectInput directInput)
         //{
