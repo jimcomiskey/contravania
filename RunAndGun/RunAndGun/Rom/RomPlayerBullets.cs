@@ -30,6 +30,17 @@ namespace RunAndGun
             return _sheet;
         }
 
+        private static Texture2D _laserSheet;
+
+        public static Texture2D LoadLaser(ContentManager content)
+        {
+            if (_laserSheet != null && !_laserSheet.IsDisposed)
+                return _laserSheet;
+            if (!RomData.TryLoadSprite(content, SpriteSheets.PlayerLaserFileName, out _laserSheet))
+                throw new InvalidOperationException("The laser needs the ROM-generated " + SpriteSheets.PlayerLaserFileName + ". Restart the game and select the ROM when asked.");
+            return _laserSheet;
+        }
+
         // The ROM removes a bullet whose screen position leaves x 5..250 or y 5..231 (destroy_bullet_if_off_screen). The engine's Y is
         // 16 less than the ROM's (a standing player's bullet starts at y 79 here and 95 there), so the Y limits move up with it.
         private const int RomYOffset = 16;
@@ -70,6 +81,12 @@ namespace RunAndGun
             return Velocity(rapid ? FlameRapidSpeed : FlameNormalSpeed, aim);
         }
 
+        /// <summary>How fast the ROM sends a laser segment: the laser always flies at the rapid fire speed (bullet_velocity_ptr_tbl).</summary>
+        public static Vector2 LaserVelocity(int aim)
+        {
+            return Velocity(RapidSpeed, aim);
+        }
+
         private static Vector2 Velocity(int[] speed, int aim)
         {
             Point direction = AimDirection[aim];
@@ -99,12 +116,18 @@ namespace RunAndGun
         }
 
         /// <summary>Sets up a bullet of the given gun, centered on its position; the hit size is the size of the sprite's pixels.</summary>
-        public static void InitializeBullet(Projectile projectile, GunType gunType, Texture2D sheet, Vector2 position, Vector2 velocity, Stage stage, int hitSound)
+        public static void InitializeBullet(Projectile projectile, GunType gunType, Texture2D sheet, Vector2 position, Vector2 velocity, Stage stage, int hitSound, int aim = 0)
         {
             Animation image;
             int hitSize;
             switch (gunType)
             {
+                case GunType.Laser:
+                    image = new Animation();
+                    image.InitializeSequence(sheet, position, new[] { aim }, 0, true, new Vector2(SpriteSheets.PlayerLaserCellSize / 2), stage);
+                    hitSize = 5;
+                    projectile.HiddenWhileDelayed = true;
+                    break;
                 case GunType.Spread:
                     image = new SpreadBulletAnimation();
                     image.InitializeSequence(sheet, position, new[] { SpriteSheets.SpreadBulletFrame, SpriteSheets.SpreadBulletFrame + 1, SpriteSheets.SpreadBulletFrame + 2 }, SpreadGrowMs, true, CellCenter, stage);

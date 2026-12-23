@@ -12,6 +12,7 @@ namespace RunAndGun
         public const int StandardGunshot = 0x0A;
         public const int SpreadGunshot = 0x12;
         public const int FlameGunshot = 0x10;
+        public const int LaserGunshot = 0x0E;
         public const int MachineGunshot = 0x0C;
         public const int ProjectileHit = 0x16;
 

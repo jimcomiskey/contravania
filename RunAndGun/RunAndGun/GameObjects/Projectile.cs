@@ -44,6 +44,11 @@ namespace RunAndGun.GameObjects
         // Frames the projectile waits before its first move (the ROM's player bullets spend their first frame being set up).
         public int DelayFrames;
 
+        // The laser's segments wait out their delay unseen and unable to hit anything (the ROM's bullet routine 0 draws no sprite and
+        // takes part in no collision test).
+        public bool HiddenWhileDelayed;
+        public bool Armed { get { return !(HiddenWhileDelayed && DelayFrames > 0); } }
+
         // When set, the projectile ends once its screen position leaves this area instead of the screen's edges.
         public Rectangle? ActiveArea;
 
@@ -212,6 +217,8 @@ namespace RunAndGun.GameObjects
 
         public void Draw(SpriteBatch spriteBatch, Vector2 cameraPosition)
         {
+            if (!Armed)
+                return;
             Image().Draw(spriteBatch, Player.PlayerDirection.Right, 1);            
         }
     }

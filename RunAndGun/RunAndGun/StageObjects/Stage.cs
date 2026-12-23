@@ -966,7 +966,7 @@ namespace RunAndGun
                 for (int j = ActiveEnemies.Count - 1; j >= 0 && Projectiles[i].Active; j--)
                 {
                     Enemy enemy = ActiveEnemies[j];
-                    if (enemy.VulnerableToBullets)
+                    if (enemy.VulnerableToBullets && Projectiles[i].Armed)
                     {
                         if (RomPlayerBoxes.BulletInside(enemy.BulletBox(), bulletPoint))
                         {

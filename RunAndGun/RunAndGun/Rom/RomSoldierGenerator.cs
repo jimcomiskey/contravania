@@ -151,6 +151,7 @@ namespace RunAndGun
                 case GunType.MachineGun: return 1;
                 case GunType.Spread: return 3;
                 case GunType.Flame: return 2;
+                case GunType.Laser: return 4;
                 default: return 0;
             }
         }

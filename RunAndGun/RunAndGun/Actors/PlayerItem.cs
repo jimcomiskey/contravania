@@ -85,6 +85,10 @@ namespace RunAndGun.Actors
                     Gun = new PlayerGun();
                     Gun.Initialize(content, GunType.Flame);
                     break;
+                case "Laser":
+                    Gun = new PlayerGun();
+                    Gun.Initialize(content, GunType.Laser);
+                    break;
             }
         }
 

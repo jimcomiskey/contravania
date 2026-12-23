@@ -151,7 +151,7 @@ namespace RunAndGun.Actors
             
         }
 
-        // StartingWeapon (Standard, Machine, Flame or Spread) and StartingRapid are debugging settings; a bad value is an error.
+        // StartingWeapon (Standard, Machine, Flame, Laser or Spread) and StartingRapid are debugging settings; a bad value is an error.
         private static PlayerGun CreateStartingGun(Game game)
         {
             GunType gunType = GunType.Standard;
@@ -163,7 +163,8 @@ namespace RunAndGun.Actors
                     "Machine" => GunType.MachineGun,
                     "Spread" => GunType.Spread,
                     "Flame" => GunType.Flame,
-                    _ => throw new InvalidOperationException($"StartingWeapon '{weapon}' must be Standard, Machine, Flame or Spread.")
+                    "Laser" => GunType.Laser,
+                    _ => throw new InvalidOperationException($"StartingWeapon '{weapon}' must be Standard, Machine, Flame, Laser or Spread.")
                 };
             }
 

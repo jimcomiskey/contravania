@@ -77,6 +77,18 @@ public class SpriteSheets {
     public const int PlayerBulletCellSize = 16, PlayerBulletFrame = 0, MachineGunBulletFrame = 1, SpreadBulletFrame = 1, SpreadBulletFrames = 3, BulletHitRingFrame = 4, FlameBulletFrame = 5;
     public const string PlayerBulletsFileName = "Sprite_PlayerBullets.png";
 
+    // The laser's segments, one cell of PlayerLaserCellSize per aim code (see RomPlayer.AimCode) whose center is the segment's position.
+    // l_bullet_sprite_code_tbl picks the sprite ($23 vertical, $24 flat, $25 angled) and the flips the ROM gives it for each aim code.
+    // The flat sprite is two tiles wide and the ROM flips the whole sprite about its position, so a flat segment aimed left is drawn
+    // 8 pixels to the right of one aimed right.
+    public static readonly (int Code, int Flip)[] PlayerLaserSprites =
+    {
+        (0x23, 0), (0x25, VerticalFlip), (0x24, 0), (0x25, 0), (0x24, 0), (0x24, HorizontalFlip),
+        (0x25, HorizontalFlip), (0x24, HorizontalFlip), (0x25, HorizontalFlip | VerticalFlip), (0x23, 0), (0x23, VerticalFlip), (0x23, VerticalFlip),
+    };
+    public const int PlayerLaserCellSize = 32;
+    public const string PlayerLaserFileName = "Sprite_PlayerLaser.png";
+
     // The cell of a sprite code in the player strip: rotated is the upside down version of $08-$0B and lowered is the one with the
     // torso a pixel down.
     public static int PlayerFrame(int code, bool rotated = false, bool lowered = false) {
@@ -214,6 +226,21 @@ public class SpriteSheets {
         var bullets = sheets.RenderStrip(PlayerBulletCodes, chr, palettes, out int bulletWidth, out int bulletHeight, null,
             PlayerBulletCellSize, PlayerBulletCellSize, PlayerBulletCellSize / 2, PlayerBulletCellSize / 2);
         PngWriter.Save(Path.Combine(outDir, PlayerBulletsFileName), bullets, bulletWidth, bulletHeight, 1);
+
+        var laser = PlayerLaserSprites.Select(sprite => FlipSprite(sheets.Decode(sprite.Code), sprite.Flip)).ToArray();
+        var laserPixels = RenderSprites(laser, chr, palettes, out int laserWidth, out int laserHeight, null,
+            PlayerLaserCellSize, PlayerLaserCellSize, PlayerLaserCellSize / 2, PlayerLaserCellSize / 2);
+        PngWriter.Save(Path.Combine(outDir, PlayerLaserFileName), laserPixels, laserWidth, laserHeight, 1);
+    }
+
+    // The ROM's draw routine flips a sprite of several tiles about its position (and each tile with it), but a "small" sprite, which
+    // is a single tile drawn around its position, only has its tile flipped.
+    static List<Tile> FlipSprite(List<Tile> tiles, int flip) {
+        if (tiles.Count == 1)
+            return tiles.Select(tile => tile with { Attribute = tile.Attribute ^ flip }).ToList();
+        return tiles.Select(tile => new Tile(
+            (flip & VerticalFlip) != 0 ? -16 - tile.Y : tile.Y, tile.Index, tile.Attribute ^ flip,
+            (flip & HorizontalFlip) != 0 ? -8 - tile.X : tile.X)).ToList();
     }
 
     // Writes the sprite strips the game uses on a stage into outDir.
