@@ -10,7 +10,7 @@ using System.Text;
 
 namespace RunAndGun.GameObjects
 {
-    public enum GunType { Standard, MachineGun, Rapid, Spread };
+    public enum GunType { Standard, MachineGun, Rapid, Spread, Flame };
     public class PlayerGun
     {
         public GunType GunType { get; set; }
@@ -47,6 +47,9 @@ namespace RunAndGun.GameObjects
                     break;
                 case GunType.Spread:
                     _soundGunshot = GameSounds.SpreadGunshot;
+                    break;
+                case GunType.Flame:
+                    _soundGunshot = GameSounds.FlameGunshot;
                     break;
                 case GunType.MachineGun:
                     _soundGunshot = GameSounds.MachineGunshot;
@@ -93,6 +96,9 @@ namespace RunAndGun.GameObjects
                             _machineGunFireTime = 7;
                     }
                     break;
+                case GunType.Flame:
+                    AddBullet(projectiles, StandardSlots, gunBarrelLocation, RomPlayerBullets.FlameVelocity(Rapid, aim), currentStage, aim);
+                    break;
                 case GunType.Spread:
                     for (int i = 0; i < SpreadBulletsPerShot; i++)
                     {
@@ -121,15 +127,26 @@ namespace RunAndGun.GameObjects
             return true;
         }
 
-        private bool AddBullet(List<Projectile> projectiles, int slotCount, Vector2 position, Vector2 velocity, Stage currentStage)
+        private bool AddBullet(List<Projectile> projectiles, int slotCount, Vector2 position, Vector2 velocity, Stage currentStage, int aim = 0)
         {
             for (int i = 0; i < slotCount; i++)
             {
                 if (_slots[i] != null && _slots[i].Active)
                     continue;
 
-                var projectile = new Projectile();
-                RomPlayerBullets.InitializeBullet(projectile, GunType, _bulletSheet, position, velocity, currentStage, _soundProjectileHit);
+                Projectile projectile;
+                if (GunType == GunType.Flame)
+                {
+                    var flame = new FlameProjectile();
+                    RomPlayerBullets.InitializeBullet(flame, GunType, _bulletSheet, position, velocity, currentStage, _soundProjectileHit);
+                    flame.StartSwirl(aim);
+                    projectile = flame;
+                }
+                else
+                {
+                    projectile = new Projectile();
+                    RomPlayerBullets.InitializeBullet(projectile, GunType, _bulletSheet, position, velocity, currentStage, _soundProjectileHit);
+                }
                 _slots[i] = projectile;
                 projectiles.Add(projectile);
                 return true;

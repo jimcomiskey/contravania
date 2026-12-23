@@ -164,6 +164,13 @@ namespace RunAndGun.GameObjects
 
         //}
 
+        // One frame of movement.
+        protected virtual void Move()
+        {
+            Velocity.Y += Gravity;
+            WorldPosition += Velocity;
+        }
+
         public void Update(CVGameTime gameTime, Vector2 cameraPosition)
         {
             if (DelayFrames > 0)
@@ -172,8 +179,7 @@ namespace RunAndGun.GameObjects
                 return;
             }
 
-            Velocity.Y += Gravity;
-            WorldPosition += Velocity;
+            Move();
 
             Image().Update(gameTime);
             Image().WorldPosition = WorldPosition;

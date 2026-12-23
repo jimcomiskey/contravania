@@ -71,9 +71,10 @@ public class SpriteSheets {
 
     // The player's bullets, in cells of PlayerBulletCellSize whose center is the bullet's position: the regular bullet (the ROM's
     // sprite $1E), the machine gun bullet ($1F, which is also the smallest spread bullet), the two larger spread bullets ($20 and $21,
-    // which the spread bullet grows into as it travels) and the hollow ring a bullet turns into when it hits something ($47).
-    public static readonly int[] PlayerBulletCodes = { 0x1E, 0x1F, 0x20, 0x21, 0x47 };
-    public const int PlayerBulletCellSize = 16, PlayerBulletFrame = 0, MachineGunBulletFrame = 1, SpreadBulletFrame = 1, SpreadBulletFrames = 3, BulletHitRingFrame = 4;
+    // which the spread bullet grows into as it travels), the hollow ring a bullet turns into when it hits something ($47) and the
+    // flame gun's bullet ($22).
+    public static readonly int[] PlayerBulletCodes = { 0x1E, 0x1F, 0x20, 0x21, 0x47, 0x22 };
+    public const int PlayerBulletCellSize = 16, PlayerBulletFrame = 0, MachineGunBulletFrame = 1, SpreadBulletFrame = 1, SpreadBulletFrames = 3, BulletHitRingFrame = 4, FlameBulletFrame = 5;
     public const string PlayerBulletsFileName = "Sprite_PlayerBullets.png";
 
     // The cell of a sprite code in the player strip: rotated is the upside down version of $08-$0B and lowered is the one with the

@@ -38,6 +38,8 @@ namespace RunAndGun
         // Speeds in 1/256 pixel per frame: straight, then diagonal (straight * sin 45 degrees, as the ROM's tables have it).
         private static readonly int[] NormalSpeed = { 0x300, 0x21F };
         private static readonly int[] RapidSpeed = { 0x400, 0x2D4 };
+        private static readonly int[] FlameNormalSpeed = { 0x180, 0x10F };
+        private static readonly int[] FlameRapidSpeed = { 0x200, 0x16A };
 
         // Which way each aim code (see RomPlayer.AimCode) sends a bullet.
         private static readonly Point[] AimDirection =
@@ -59,8 +61,18 @@ namespace RunAndGun
         /// <summary>How fast the ROM sends a standard or machine gun bullet in the direction of the aim code, in pixels per frame.</summary>
         public static Vector2 Velocity(bool rapid, int aim)
         {
+            return Velocity(rapid ? RapidSpeed : NormalSpeed, aim);
+        }
+
+        /// <summary>How fast the ROM sends the center of a flame bullet in the direction of the aim code, in pixels per frame.</summary>
+        public static Vector2 FlameVelocity(bool rapid, int aim)
+        {
+            return Velocity(rapid ? FlameRapidSpeed : FlameNormalSpeed, aim);
+        }
+
+        private static Vector2 Velocity(int[] speed, int aim)
+        {
             Point direction = AimDirection[aim];
-            int[] speed = rapid ? RapidSpeed : NormalSpeed;
             int magnitude = direction.X != 0 && direction.Y != 0 ? speed[1] : speed[0];
             return new Vector2(direction.X * magnitude, direction.Y * magnitude) / 256f;
         }
@@ -97,6 +109,11 @@ namespace RunAndGun
                     image = new SpreadBulletAnimation();
                     image.InitializeSequence(sheet, position, new[] { SpriteSheets.SpreadBulletFrame, SpriteSheets.SpreadBulletFrame + 1, SpriteSheets.SpreadBulletFrame + 2 }, SpreadGrowMs, true, CellCenter, stage);
                     hitSize = 6;
+                    break;
+                case GunType.Flame:
+                    image = new Animation();
+                    image.InitializeSequence(sheet, position, new[] { SpriteSheets.FlameBulletFrame }, 0, true, CellCenter, stage);
+                    hitSize = 5;
                     break;
                 case GunType.MachineGun:
                     image = new Animation();

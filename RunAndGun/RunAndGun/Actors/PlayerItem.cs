@@ -81,6 +81,10 @@ namespace RunAndGun.Actors
                     Gun = new PlayerGun();
                     Gun.Initialize(content, GunType.Spread);
                     break;
+                case "Flame":
+                    Gun = new PlayerGun();
+                    Gun.Initialize(content, GunType.Flame);
+                    break;
             }
         }
 
