@@ -72,7 +72,8 @@ public static class TmxExporter {
         sb.AppendLine($"<map version=\"1.0\" orientation=\"orthogonal\" width=\"{cols}\" height=\"{rows}\" tilewidth=\"32\" tileheight=\"32\">");
         // TilesetFrames lists the tileset image of each palette cycle state, in order; it is omitted when the stage's background never changes.
         string frames = frameFiles.Distinct().Count() > 1 ? $"<property name=\"TilesetFrames\" value=\"{string.Join(",", frameFiles)}\"/><property name=\"TilesetFrameTicks\" value=\"{StageData.PaletteCycleFrames}\"/>" : "";
-        sb.AppendLine($" <properties><property name=\"SoldierGenerationTimer\" value=\"{spawns.SoldierGenerationTimer(stageNumber)}\"/>{frames}</properties>");
+        string itemWalls = $"<property name=\"ItemsCollideWithWalls\" value=\"{(stageData.ItemsCollideWithWalls(stageNumber) ? 1 : 0)}\"/>";
+        sb.AppendLine($" <properties>{frames}{itemWalls}</properties>");
         sb.AppendLine($" <tileset firstgid=\"1\" name=\"{name}SuperTiles\" tilewidth=\"32\" tileheight=\"32\" tilecount=\"{th / 32 * TilesetColumns}\" columns=\"{TilesetColumns}\">");
         sb.AppendLine($"  <image source=\"{tilesetFile}\" width=\"{tw}\" height=\"{th}\"/>");
         sb.AppendLine(" </tileset>");
@@ -115,9 +116,11 @@ public static class TmxExporter {
         AppendLayer(sb, "Destruction1", new int[cols * rows], cols, rows);
         AppendLayer(sb, "Destruction2", new int[cols * rows], cols, rows);
 
-        var (placeholderTilesets, objectGroups) = TmxEnemies.Build(outDir, stageNumber, stage, spawns.Load(stageNumber, stage), 2000, new BossWall(prgRom), altChr != null ? baseTileCount : 0);
+        var bossWall = new BossWall(prgRom);
+        var (placeholderTilesets, objectGroups) = TmxEnemies.Build(outDir, stageNumber, stage, spawns.Load(stageNumber, stage), 2000, bossWall, altChr != null ? baseTileCount : 0);
         sb.Insert(sb.ToString().IndexOf(" <layer name=\"Background\""), placeholderTilesets);
         sb.Append(objectGroups);
+        sb.Append(TmxEnemies.BuildSoldierGenerator(stageNumber, spawns, bossWall));
         sb.AppendLine("</map>");
 
         string path = Path.Combine(outDir, $"{name}.tmx");

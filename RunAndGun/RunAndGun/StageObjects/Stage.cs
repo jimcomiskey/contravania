@@ -23,6 +23,8 @@ namespace RunAndGun
         //private TiledSharp.TmxMap tmx;
         public int MapHeight;
         public int MapWidth;
+        // LEVEL_SOLID_BG_COLLISION_CHECK: whether weapon items bounce off solid walls.
+        public bool ItemsCollideWithWalls;
         private int _screenTileWidth;
         //public TiledSharp.TmxMap Map
         //{
@@ -83,9 +85,8 @@ namespace RunAndGun
         private int _romMusicId;
         private Enemy _completionBoss;
 
-        // The rate at which the enemies appear
-        private TimeSpan _enemySpawnTime;
-        private TimeSpan _previousSpawnTime;
+        // The ROM's random running men, null on a stage without them.
+        private RomSoldierGenerator _soldierGenerator;
 
         private bool _autoScroll;
         public bool AutoScroll 
@@ -160,6 +161,7 @@ namespace RunAndGun
 
             Trace.TraceInformation("Tmx file located: {0}", tmxFile);
             tmx = new TiledSharp.TmxMap(tmxFile);
+            ItemsCollideWithWalls = tmx.Properties["ItemsCollideWithWalls"] == "1";
             string tilesetPath = tmx.Tilesets[0].Image.Source;
             if (tmx.Properties.TryGetValue("TilesetFrames", out string tilesetFrames))
             {
@@ -194,14 +196,7 @@ namespace RunAndGun
             InitializeSpecialStageObjects(worldcontent, uniqueBackgroundObjects, tmx, tmx.ObjectGroups[SpecialStageBackgroundObjectsGroupName].Objects);
             InitializeSpecialStageObjects(worldcontent, uniqueForegroundObjects, tmx, tmx.ObjectGroups[SpecialStageForegroundObjectsGroupName].Objects);
 
-            // Set the time keepers to zero
-            _previousSpawnTime = TimeSpan.Zero;
-
-            Random r = new Random();
-            _enemySpawnTime = TimeSpan.FromMilliseconds(r.Next(500, 3000));
-            
-            // Used to determine how fast enemy respawns
-            //enemySpawnTime = TimeSpan.FromSeconds(3.0f); 
+            _soldierGenerator = RomSoldierGenerator.Load(worldcontent, tmx, CameraPosition.X);
         }
 
         private void InitializeStageTiles(TiledSharp.TmxMap tmx)
@@ -1072,48 +1067,10 @@ namespace RunAndGun
         }
         public void SpawnEnemies(CVGameTime gameTime)
         {
-            //if (!Game.LaunchParameters.ContainsKey("DoNotSpawnRandomEnemies"))
-            //{
-            //    // randomly spawwn foot soldiers
-
-            //    if (gameTime.TotalGameTime - _previousSpawnTime > _enemySpawnTime && ActiveEnemies.Count <= 3)
-            //    {
-            //        _previousSpawnTime = gameTime.TotalGameTime;
-
-            //        float fVerticalSpawnLocation = 0;
-            //        float fHorizontalSpawnLocation = CameraPosition.X + Game.iScreenModelWidth;
-            //        if (CameraPosition.X + Game.iScreenModelWidth < this.MapWidth * this.TileWidth)
-            //        {
-            //            int iYTile = 0;
-            //            for (iYTile = 0; iYTile < MapHeight; iYTile++)
-            //            {
-
-            //                if (this.getStageTileByGridPosition((int)fHorizontalSpawnLocation / TileWidth, iYTile).IsPlatform())
-            //                {
-            //                    fVerticalSpawnLocation = iYTile * TileHeight;
-            //                    break;
-            //                }
-            //            }
-            //        }
-
-            //        Vector2 enemySpawnPosition = new Vector2(CameraPosition.X + Game.iScreenModelWidth, fVerticalSpawnLocation);
-
-            //        if (this.Game.CurrentGame == Game.GameType.Contra)
-            //        {
-            //            AddEnemy("EnemyFootSoldier", enemySpawnPosition);
-            //        }
-            //        else
-            //        {
-            //            AddEnemy("Zombie", enemySpawnPosition);
-            //        }
-                    
-
-            //        Random r = new Random();
-            //        _enemySpawnTime = TimeSpan.FromMilliseconds(r.Next(200, 1500));
-            //    }
-            //}
-
             bool onlyCapsules = Game.LaunchParameters.ContainsKey("OnlySpawnCapsules");
+
+            if (!onlyCapsules && _soldierGenerator != null)
+                _soldierGenerator.Update(this);
 
             for (int i = waitingEnemies.Count-1; i >= 0; i--)
             {

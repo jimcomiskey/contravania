@@ -44,7 +44,13 @@ namespace RunAndGun.Actors
         // and he can't walk further left or right than the outer limits. CenterOffsetX is the origin's distance from WorldPosition.X while standing.
         private const int CenterOffsetX = 15, RomMinScreenX = 0x1A, RomMaxScreenX = 0xE6, RomScrollPoint = 0x80, RomTwoPlayerScrollPoint = 0xB0, RomOtherPlayerMinScreenX = 0x21, RomSpawnScreenX = 48;
 
-        private bool IsInPlay { get { return LifeCount > 0; } }
+        public bool IsInPlay { get { return LifeCount > 0; } }
+
+        // What the ROM's soldier generator reads of a player: his sprite origin's screen X, his Y (the feet), and whether enemies attack
+        // (ENEMY_ATTACK_FLAG is set while a player is alive and past the invincibility of a new life).
+        public int RomScreenX { get { return RomOriginX() - (int)CurrentStage.CameraPosition.X; } }
+        public int RomScreenY { get { return FeetY(); } }
+        public bool EnemiesMayAttack { get { return IsInPlay && !IsDying && _spawnTimeRemaining <= 0; } }
 
         private float ScrollPointX()
         {

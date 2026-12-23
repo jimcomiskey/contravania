@@ -17,6 +17,9 @@ public class EnemySpawns {
     const int StageTable = 0xB513;
     const int Bank = 2;
     const int SoldierTimerTable = 0xB579;
+    const int SoldierAttributePointers = 0xB7BB, SoldierInitialAttributeTable = 0xB80F, SoldierInitialXTable = 0xB647;
+    const int StageCount = 8, SoldierInitialAttributeCount = 0x1C, SoldierInitialXCount = 0x10;
+    const int FixedBank = 7, WeaponStrengthTable = 0xD49B, WeaponCount = 5;
 
     readonly byte[] prg;
 
@@ -32,6 +35,30 @@ public class EnemySpawns {
 
     // Initial delay (frames, before per-game adjustments) of the random soldier generator; 0 means the stage has none.
     public int SoldierGenerationTimer(int stage) => Read(SoldierTimerTable + stage);
+
+    // soldier_level_attributes_ptr_tbl points each stage at a list with one byte per screen (from screen 1), and the lists are stored one
+    // after the other up to gen_soldier_initial_attr_tbl, so a list ends where the next one starts.
+    public byte[] SoldierScreenAttributes(int stage) {
+        var starts = Enumerable.Range(0, StageCount).Select(s => ReadWord(SoldierAttributePointers + s * 2)).ToList();
+        int start = starts[stage];
+        int end = starts.Where(p => p > start).DefaultIfEmpty(SoldierInitialAttributeTable).Min();
+        if (start < SoldierAttributePointers || end > SoldierInitialAttributeTable)
+            throw new InvalidDataException($"Stage {stage}'s soldier generation attributes are not where expected.");
+        return Enumerable.Range(start, end - start).Select(a => Read(a)).ToArray();
+    }
+
+    // gen_soldier_initial_attr_tbl: 4 candidate ENEMY_ATTRIBUTES values for each of 7 kinds of screen.
+    public byte[] SoldierInitialAttributes() => Enumerable.Range(0, SoldierInitialAttributeCount).Select(i => Read(SoldierInitialAttributeTable + i)).ToArray();
+
+    // gen_soldier_initial_x_pos: the screen edges a soldier can appear from (always $0A or $FA).
+    public byte[] SoldierInitialX() {
+        var table = Enumerable.Range(0, SoldierInitialXCount).Select(i => Read(SoldierInitialXTable + i)).ToArray();
+        if (table.Any(x => x != 0x0A && x != 0xFA)) throw new InvalidDataException("The soldier generation X positions are not where expected.");
+        return table;
+    }
+
+    // weapon_strength (in the fixed bank): how strong each weapon makes the enemies, which speeds up the soldier generator.
+    public byte[] WeaponStrengths() => Enumerable.Range(0, WeaponCount).Select(i => prg[FixedBank * 0x4000 + WeaponStrengthTable + i - 0xC000]).ToArray();
 
     public List<Spawn> Load(int stage, StageLayout.Stage layout) {
         var spawns = new List<Spawn>();
