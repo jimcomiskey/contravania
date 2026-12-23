@@ -423,6 +423,12 @@ namespace RunAndGun
                     {
                         _currentStage.Draw(_spriteBatch, _currentStage.CameraPosition);
 
+                        // On the NES, sprites earlier in the sprite list (OAM) draw in front. The ROM lists the player before its bullets, so the player covers them.
+                        for (int i = 0; i < _currentStage.Projectiles.Count; i++)
+                        {
+                            _currentStage.Projectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
+                        }
+
                         foreach (Player player in _players)
                         {
                             if (player.Visible)
@@ -436,11 +442,6 @@ namespace RunAndGun
                         }
 
                         _currentStage.DrawForegroundObjects(_spriteBatch);
-
-                        for (int i = 0; i < _currentStage.Projectiles.Count; i++)
-                        {
-                            _currentStage.Projectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
-                        }
 
                         for (int i = 0; i < _currentStage.EnemyProjectiles.Count; i++)
                         {

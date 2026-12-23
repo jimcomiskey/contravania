@@ -10,7 +10,7 @@ public static class PlayerTrace {
     }
 
     // script: comma-separated "from-to:buttons" frame ranges (to is exclusive), e.g. "300-900:R,400-402:A".
-    public static void Run(string romPath, int toFrame, string script, int fromFrame, int startFrame = 300, int weapon = -1, bool onlyCapsules = false, bool soldierGen = false) {
+    public static void Run(string romPath, int toFrame, string script, int fromFrame, int startFrame = 300, int weapon = -1, bool onlyCapsules = false, bool soldierGen = false, int[] dumpFrames = null) {
         var ranges = script.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(part => {
             var halves = part.Split(':');
             var span = halves[0].Split('-');
@@ -36,6 +36,10 @@ public static class PlayerTrace {
                 for (int slot = 0; slot < 16; slot++) {
                     if (bus.Read((ushort)(0x0528 + slot)) != 3 && bus.Read((ushort)(0x0528 + slot)) != 0) { bus.Write((ushort)(0x0528 + slot), 0); bus.Write((ushort)(0x04B8 + slot), 0); }
                 }
+            }
+            if (dumpFrames != null && dumpFrames.Contains(frame)) {
+                Directory.CreateDirectory("out");
+                RomExtractor.Core.PngWriter.Save(Path.Combine("out", $"trace_frame{frame:D5}.png"), bus.ppu.FrameBuffer, 256, 240, 3);
             }
             if (frame < fromFrame) continue;
             var enemies = new List<string>();

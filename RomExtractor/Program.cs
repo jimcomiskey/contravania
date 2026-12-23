@@ -9,7 +9,9 @@ if (args.Length > 0 && args[0] == "playertrace") {
     // weapon, when given, is written to P1_CURRENT_WEAPON every frame (1 = Machine gun); "capsulesonly" removes every enemy but the flying capsules.
     // "soldiergen" adds the random soldier generator's state: routine, timer, chosen X and Y, frame counter, soldiers made on the screen,
     // the horizontal and vertical scroll, and every enemy as slot:type@x,y.
-    PlayerTrace.Run(@"C:\games\nes\Contra (USA).nes", int.Parse(args[1]), args[2], args.Length > 3 ? int.Parse(args[3]) : 0, args.Length > 4 ? int.Parse(args[4]) : 300, args.Length > 5 ? int.Parse(args[5]) : -1, args.Contains("capsulesonly"), args.Contains("soldiergen"));
+    // "dump=905,910" saves a screenshot of those frames to out\trace_frameNNNNN.png.
+    int[] traceDumps = args.Where(a => a.StartsWith("dump=")).SelectMany(a => a.Substring(5).Split(',')).Select(int.Parse).ToArray();
+    PlayerTrace.Run(@"C:\games\nes\Contra (USA).nes", int.Parse(args[1]), args[2], args.Length > 3 ? int.Parse(args[3]) : 0, args.Length > 4 ? int.Parse(args[4]) : 300, args.Length > 5 ? int.Parse(args[5]) : -1, args.Contains("capsulesonly"), args.Contains("soldiergen"), traceDumps);
     return;
 }
 
