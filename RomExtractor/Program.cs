@@ -4,9 +4,10 @@
 // Usage: RomExtractor <rom.nes> <outDir> [startFrame=180] [frame1 frame2 ...]
 
 if (args.Length > 0 && args[0] == "playertrace") {
-    // playertrace <toFrame> <script> [fromFrame=0] [startFrame=300]: per-frame player state while playing a scripted input, e.g. "300-900:R,400-402:A".
+    // playertrace <toFrame> <script> [fromFrame=0] [startFrame=300] [weapon=-1]: per-frame player state while playing a scripted input, e.g. "300-900:R,400-402:A".
     // Starting before about frame 300 interrupts the attract mode and ends up in a two player game.
-    PlayerTrace.Run(@"C:\games\nes\Contra (USA).nes", int.Parse(args[1]), args[2], args.Length > 3 ? int.Parse(args[3]) : 0, args.Length > 4 ? int.Parse(args[4]) : 300);
+    // weapon, when given, is written to P1_CURRENT_WEAPON every frame (1 = Machine gun); "capsulesonly" removes every enemy but the flying capsules.
+    PlayerTrace.Run(@"C:\games\nes\Contra (USA).nes", int.Parse(args[1]), args[2], args.Length > 3 ? int.Parse(args[3]) : 0, args.Length > 4 ? int.Parse(args[4]) : 300, args.Length > 5 ? int.Parse(args[5]) : -1, args.Length > 6 && args[6] == "capsulesonly");
     return;
 }
 

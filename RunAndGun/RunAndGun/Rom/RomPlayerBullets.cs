@@ -30,8 +30,10 @@ namespace RunAndGun
             return _sheet;
         }
 
-        // The ROM removes a bullet whose screen position leaves x 5..250 or y 5..231 (destroy_bullet_if_off_screen).
-        public static readonly Rectangle ActiveArea = new Rectangle(5, 5, 246, 227);
+        // The ROM removes a bullet whose screen position leaves x 5..250 or y 5..231 (destroy_bullet_if_off_screen). The engine's Y is
+        // 16 less than the ROM's (a standing player's bullet starts at y 79 here and 95 there), so the Y limits move up with it.
+        private const int RomYOffset = 16;
+        public static readonly Rectangle ActiveArea = new Rectangle(5, 5 - RomYOffset, 246, 227);
 
         // Speeds in 1/256 pixel per frame: straight, then diagonal (straight * sin 45 degrees, as the ROM's tables have it).
         private static readonly int[] NormalSpeed = { 0x300, 0x21F };
