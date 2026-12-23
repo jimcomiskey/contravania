@@ -11,12 +11,12 @@ namespace RunAndGun.Actors
 {
     /// <summary>
     /// The ROM's running man (soldier_routine_*). Its sprite frames, run speeds, walk animation, turning rules, firing and hit
-    /// boxes come from the ROM, and its timers are counted in 60Hz frames. Falling uses the engine's physics instead of the ROM's
-    /// jump arc.
+    /// boxes come from the ROM, and its timers are counted in 60Hz frames. Walking uses the engine's physics; the jump off a ledge, the
+    /// splash in water and the flight when shot (soldier_routine_02, _09, _0a, _04 and _05) follow the ROM's motion.
     /// </summary>
     class FootSoldier : Enemy
     {
-        private enum State { Waiting, Running, Shooting }
+        private enum State { Waiting, Running, Shooting, Splashing, Dying }
 
         private const double Frame = 1000.0 / 60;
         // The ROM's horizontal level speeds, in pixels per frame, and the speed it keeps while it is off a ledge.
@@ -37,7 +37,25 @@ namespace RunAndGun.Actors
         private const int BulletOffsetX = 16, StandingBulletOffsetY = -9, CrouchingBulletOffsetY = 10;
 
         // The frames of the sprite strip (see RomExtractor.Core.SpriteSheets.SoldierCodes).
-        private const int FrameShootStanding = 6, FrameShootCrouching = 7, FrameJumping = 10;
+        private const int FrameShootStanding = 6, FrameShootCrouching = 7, FrameSplash = 8, FramePuddle = 9, FrameJumping = 10, FrameShot = 11;
+
+        // The jump off a ledge, as (X, Y) speeds for a soldier running left (soldier_velocity_tbl: a high short jump or a low long one), and
+        // which of the two soldier_vel_index_tbl picks for each random number; gravity pulls 1/16 pixel per frame faster each frame.
+        private static readonly Vector2[] JumpSpeeds = { new Vector2(-0xB8 / 256f, -2f), new Vector2(-0xA0 / 256f, -1f) };
+        private static readonly int[] JumpChoices = { 0, 0, 1, 0, 1, 0, 1, 1 };
+        private const float JumpGravity = 0x10 / 256f;
+        // A player at least this far below the soldier makes it favor the low jump.
+        private const int FarBelow = 0x10;
+
+        // The flight of a soldier that was shot: up at 3.5 pixels per frame with gravity of 0x30/256, pushed back at 0.375, for 16 frames.
+        private const float DeathRise = -3.5f, DeathPush = 0x60 / 256f, DeathGravity = 0x30 / 256f;
+        private const int DeathFrames = 0x10, ScreenEdge = 0x10;
+
+        // The splash in water: lowered 16 pixels, then 8 more for the puddle, each for 8 frames.
+        private const int SplashDrop = 0x10, PuddleDrop = 8, SplashFrames = 8;
+
+        // Platforms are 4 pixels below the top of their tile, and a ROM cell is 16 pixels high.
+        private const int PlatformSurface = 4, CellSize = 16;
 
         private static readonly Random Random = new Random();
         private static readonly Vector2 SpriteOrigin = new Vector2(SpriteSheets.OriginX, SpriteSheets.OriginY);
@@ -62,6 +80,12 @@ namespace RunAndGun.Actors
         private int _recoilFrames;
         private bool _crouching;
         private bool _landed;
+        private bool _jumping;
+        private Vector2 _jumpSpeed;
+        private Vector2 _flightSpeed;
+        private int _flightFrames;
+        private bool _flightStarting;
+        private int _splashDelay;
 
         public FootSoldier(ContentManager content, Vector2 position, Stage stage, string enemytype, int romAttribute, IDictionary<string, string> properties)
             : base(content, position, stage, enemytype)
@@ -127,13 +151,22 @@ namespace RunAndGun.Actors
 
         private float RunVelocity()
         {
-            if (_state != State.Running || !_landed)
+            if (_state != State.Running || !_landed || _jumping)
                 return 0;
 
             float sign = direction == Player.PlayerDirection.Left ? -1 : 1;
             if (!IsOnGround)
                 return sign * AirSpeed;
             return direction == Player.PlayerDirection.Left ? -RunSpeedLeft : RunSpeedRight;
+        }
+
+        // The ROM moves these soldiers itself while they jump, splash or fly.
+        public override void ApplyPhysics(CVGameTime gameTime)
+        {
+            if (_jumping || _state == State.Splashing || _state == State.Dying)
+                return;
+
+            base.ApplyPhysics(gameTime);
         }
 
         // One 60Hz frame of soldier_routine_02 (running) and soldier_routine_03 (shooting).
@@ -154,11 +187,23 @@ namespace RunAndGun.Actors
                 case State.Shooting:
                     TickShooting();
                     break;
+                case State.Splashing:
+                    TickSplashing();
+                    break;
+                case State.Dying:
+                    TickDying();
+                    break;
             }
         }
 
         private void TickRunning()
         {
+            if (_jumping)
+            {
+                TickJumping();
+                return;
+            }
+
             if (!_landed)
                 return;
 
@@ -171,6 +216,12 @@ namespace RunAndGun.Actors
             if (_frame == FrameJumping)
                 _frame = 0;
 
+            if (CurrentStage.GetRomCollisionCode(Origin.X, FeetY + 1) == Stage.RomWater)
+            {
+                StartSplash();
+                return;
+            }
+
             if (_turns < MaxTurns)
             {
                 if (HitsWall() || (_turnsAtLedges && !HasGroundAhead()))
@@ -179,6 +230,12 @@ namespace RunAndGun.Actors
                     _turns++;
                     return;
                 }
+            }
+
+            if (!HasGroundAhead())
+            {
+                StartJump();
+                return;
             }
 
             if (_fires && --_walkDelay == 0)
@@ -222,6 +279,132 @@ namespace RunAndGun.Actors
             _recoilFrames = RecoilFrames;
         }
 
+        private float FeetY
+        {
+            get { return WorldPosition.Y + SpriteSheets.CellHeight; }
+        }
+
+        // soldier_routine_02 when the soldier runs out of floor: it jumps, higher when a player is not far below it, and a ledge it can't
+        // turn from is the cliff it jumps off.
+        private void StartJump()
+        {
+            int table = 0;
+            Player nearest = CurrentStage.Players.Where(p => p.IsInPlay).OrderBy(p => Math.Abs(p.BoundingBox().Center.X - Origin.X)).FirstOrDefault();
+            if (nearest != null && nearest.RomScreenY - FeetY >= FarBelow)
+                table = 4;
+
+            Vector2 speed = JumpSpeeds[JumpChoices[table + Random.Next(4)]];
+            _jumpSpeed = new Vector2(direction == Player.PlayerDirection.Left ? speed.X : -speed.X, speed.Y);
+            _jumping = true;
+            IsOnGround = false;
+            Velocity = Vector2.Zero;
+            _frame = FrameJumping;
+            TickJumping();
+        }
+
+        // soldier_routine_02 while jumping: only a falling soldier looks for a landing, which is floor (it walks on) or water (it splashes).
+        private void TickJumping()
+        {
+            _frame = FrameJumping;
+            if (_jumpSpeed.Y >= 0)
+            {
+                int code = CurrentStage.GetRomCollisionCode(Origin.X, FeetY);
+                if (code == Stage.RomFloor || code == Stage.RomSolid)
+                {
+                    Land();
+                    return;
+                }
+                if (code == Stage.RomWater)
+                {
+                    StartSplash();
+                    return;
+                }
+            }
+
+            _jumpSpeed.Y += JumpGravity;
+            if (!HitsWall())
+                WorldPosition.X += _jumpSpeed.X;
+            WorldPosition.Y += _jumpSpeed.Y;
+
+            if (FeetY > CurrentStage.MapHeight * CurrentStage.TileHeight)
+                Active = false;
+        }
+
+        private void Land()
+        {
+            _jumping = false;
+            _frame = 0;
+            float surface = (int)FeetY / CellSize * CellSize + PlatformSurface;
+            WorldPosition.Y = surface - SpriteSheets.CellHeight;
+            PreviousBottom = surface;
+            Velocity = Vector2.Zero;
+            IsOnGround = true;
+        }
+
+        // soldier_routine_09: the soldier sinks into the water.
+        private void StartSplash()
+        {
+            _jumping = false;
+            _state = State.Splashing;
+            _frame = FrameSplash;
+            _splashDelay = SplashFrames;
+            WorldPosition.Y += SplashDrop;
+            Velocity = Vector2.Zero;
+        }
+
+        // soldier_routine_0a: the splash, then the puddle, then the soldier is gone.
+        private void TickSplashing()
+        {
+            if (--_splashDelay > 0)
+                return;
+
+            _splashDelay = SplashFrames;
+            if (++_frame > FramePuddle)
+            {
+                Active = false;
+                return;
+            }
+            WorldPosition.Y += PuddleDrop;
+        }
+
+        // soldier_routine_04: a soldier that is shot doesn't explode at once; it is thrown up and back, and explodes after 16 frames.
+        public override void Die(CVGameTime gameTime)
+        {
+            if (IsDead)
+                return;
+
+            IsDead = true;
+            VulnerableToBullets = false;
+            CollisionIsHazardous = false;
+            _jumping = false;
+            _crouching = false;
+            _recoilFrames = 0;
+            _state = State.Dying;
+            _frame = FrameShot;
+            _flightFrames = DeathFrames;
+            _flightStarting = true;
+
+            float push = direction == Player.PlayerDirection.Left ? DeathPush : -DeathPush;
+            float screenX = Origin.X - CurrentStage.CameraPosition.X;
+            _flightSpeed = new Vector2(screenX < ScreenEdge || screenX >= Game.iScreenModelWidth - ScreenEdge ? 0 : push, DeathRise);
+            Velocity = Vector2.Zero;
+        }
+
+        // soldier_routine_05: the soldier rises, slowing down, through anything in its way.
+        private void TickDying()
+        {
+            if (_flightStarting)
+            {
+                _flightStarting = false;
+                return;
+            }
+
+            _flightSpeed.Y += DeathGravity;
+            WorldPosition += _flightSpeed;
+            if (--_flightFrames == 0)
+                Explode();
+        }
+
         private bool HitsWall()
         {
             float step = direction == Player.PlayerDirection.Left ? -2 : 2;
@@ -250,7 +433,7 @@ namespace RunAndGun.Actors
                 return false;
             if (tile.IsImpassable())
                 return true;
-            if (!tile.IsPlatform())
+            if (!tile.IsPlatform() || tile.IsWaterPlatform())
                 return false;
 
             var probe = new Rectangle((int)x - 1, feet - 1, 2, 3);

@@ -127,9 +127,13 @@ namespace RunAndGun.Actors
 
         public override void Die(CVGameTime gameTime)
         {
+            Explode();
+        }
+
+        protected void Explode()
+        {
             CurrentStage.AddExplosion(ExplosionPosition, this.ExplosionAnimation, this.ExplosionSound);
             Active = false;
-            // do nothing 
         }
         
         public override int Width
