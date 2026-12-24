@@ -96,6 +96,24 @@ namespace RunAndGun.Actors
         }
         public abstract Rectangle BoundingBox(Vector2 proposedPosition);        
 
+        // The ROM's enemy position and collision box code, which decide whether the enemy touches the player.
+        public virtual Vector2 RomOrigin
+        {
+            get { throw new NotSupportedException(GetType().Name + " has no ROM collision origin."); }
+        }
+
+        public virtual int RomCollisionCode
+        {
+            get { throw new NotSupportedException(GetType().Name + " has no ROM collision code."); }
+        }
+
+        // The ROM's bullet collision box (table 04 of collision_box_codes), which the player's bullets are tested against.
+        // Enemies whose bounding box already is that box (the boss wall pieces and the capsule) need no override.
+        public virtual Rectangle BulletBox()
+        {
+            return BoundingBox();
+        }
+
         public virtual bool SpawnConditionsMet()
         {
             return this.BoundingBox().Intersects(CurrentStage.ScreenCoordinates());
@@ -109,9 +127,13 @@ namespace RunAndGun.Actors
 
         public override void Die(CVGameTime gameTime)
         {
+            Explode();
+        }
+
+        protected void Explode()
+        {
             CurrentStage.AddExplosion(ExplosionPosition, this.ExplosionAnimation, this.ExplosionSound);
             Active = false;
-            // do nothing 
         }
         
         public override int Width

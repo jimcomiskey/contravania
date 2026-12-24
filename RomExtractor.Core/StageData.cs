@@ -64,6 +64,10 @@ public class StageData {
 
     byte LevelHeaderByte(int addr) => prg[LevelHeaderBank * 0x4000 + (addr - 0x8000)];
 
+    // LEVEL_SOLID_BG_COLLISION_CHECK (level header +$19): non-zero when the level's weapon items bounce off solid walls (the Jungle's do not).
+    const int SolidCollisionCheckOffset = 0x19;
+    public bool ItemsCollideWithWalls(int stage) => LevelHeaderByte(LevelHeaders + stage * LevelHeaderSize + SolidCollisionCheckOffset) != 0;
+
     byte[] ColorsOf(int index) => new byte[] {
         0x0F,
         Fixed(PaletteColors + index * 3),

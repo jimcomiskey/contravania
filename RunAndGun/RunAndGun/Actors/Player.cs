@@ -40,6 +40,35 @@ namespace RunAndGun.Actors
         // The ROM leaves the player lying dead for a while before the next life starts; this is 1.2 seconds, at 60 frames per second.
         private const int DeathDuration = 72;
 
+        // Horizontal screen positions of the ROM's player origin: the stage scrolls once he passes the scroll point (shifted right with two players),
+        // and he can't walk further left or right than the outer limits. CenterOffsetX is the origin's distance from WorldPosition.X while standing.
+        private const int CenterOffsetX = 15, RomMinScreenX = 0x1A, RomMaxScreenX = 0xE6, RomScrollPoint = 0x80, RomTwoPlayerScrollPoint = 0xB0, RomOtherPlayerMinScreenX = 0x21, RomSpawnScreenX = 48;
+
+        public bool IsInPlay { get { return LifeCount > 0; } }
+
+        // What the ROM's soldier generator reads of a player: his sprite origin's screen X, his Y (the feet), and whether enemies attack
+        // (ENEMY_ATTACK_FLAG is set while a player is alive and past the invincibility of a new life).
+        public int RomScreenX { get { return RomOriginX() - (int)CurrentStage.CameraPosition.X; } }
+        public int RomScreenY { get { return FeetY(); } }
+        public bool EnemiesMayAttack { get { return IsInPlay && !IsDying && _spawnTimeRemaining <= 0; } }
+
+        private float ScrollPointX()
+        {
+            foreach (Player other in CurrentStage.Players)
+                if (other != this && other.IsInPlay)
+                    return RomTwoPlayerScrollPoint;
+            return RomScrollPoint;
+        }
+
+        // The ROM won't scroll the stage when the other player would be left behind at the edge of the screen.
+        private bool CanScrollStage()
+        {
+            foreach (Player other in CurrentStage.Players)
+                if (other != this && other.IsInPlay && other.WorldPosition.X + CenterOffsetX - CurrentStage.CameraPosition.X < RomOtherPlayerMinScreenX)
+                    return false;
+            return true;
+        }
+
         #region Content Objects
 
         private Texture2D _sheet;
@@ -48,15 +77,10 @@ namespace RunAndGun.Actors
         #endregion
 
         
-        private bool _dropInProgress;        
         private bool _isProne;   // is player ducking
         private bool _spawnDrop = true; // dropping into the stage at the start of a life, which the ROM shows as a jump
 
         private bool _isInWater; // set to true when user is on a water platform (wading, jungle stage 1)
-        public bool _isOnStairsLeft;
-        public bool _isOnStairsRight;
-        public bool IsOnStairs { get { if (_isOnStairsLeft || _isOnStairsRight) return true; else return false; } }
-        private bool _ignoreNextPlatform;
 
         
         // Amount of lives the player has, including the current one.
@@ -86,15 +110,20 @@ namespace RunAndGun.Actors
 
         //public float movement;
 
-        public bool MovingUpStairs;
-        public bool MovingDownStairs;
-        private float _lastStairtopHeight;     // when moving up or down stairs, keep track of 
-        private const float _stairHeight = 8f; // to the player, stairs are 8 pixels in height.
-        public bool SecuringStairStep;
+        // The ROM keeps the player's vertical speed in 1/256 pixels per frame, and the remainder of the position, which carries over between jumps.
+        private int _yVelocity;
+        private int _yFraction;
+        private bool _edgeFall;      // falling after walking off a ledge or dropping through a floor, which the ROM doesn't count as a jump
+        private int _edgeFallEndY;   // the sprite height from which the ROM lets a fall land, and the d-pad steer it
+        private int _airDirection;   // -1, 0 or 1: the way the player keeps moving through the air, until the d-pad says otherwise
+        private bool _jumpStartedThisFrame;
 
-        public bool MovingTowardsStairs;
-        public int MovingTowardsStairsPosition;
-        public bool MovingTowardsStairsAscending;            
+        // The speed and pull of gravity of the ROM's jump, in 1/256 pixels per frame.
+        private const int RomJumpVelocity = -0x410, RomDeathVelocity = -0x280, RomGravity = 0x23;
+        // How far the ROM's feet are under its sprite origin, and how far a fall off a ledge goes before it can land.
+        private const int FeetBelowOrigin = 16, EdgeFallDistance = 20, CeilingHeight = 10;
+        // The sprite origin is 24 pixels below WorldPosition.Y (the bounding box bottom is 40 below it, 16 under the origin).
+        private const int OriginBelowPosition = 24;
 
         public override int Width
         {
@@ -116,11 +145,33 @@ namespace RunAndGun.Actors
             // X, Y - Y velocity is 0.0 by default, and increases/decreases depending on if player is jumping or falling.
             Velocity = new Vector2(0.0f, 0.0f);
 
-            Gun = new PlayerGun();
-            Gun.Initialize(game.Content, GunType.Standard);
+            Gun = CreateStartingGun(game);
 
             _USBGamePadId = Guid.Empty;
             
+        }
+
+        // StartingWeapon (Standard, Machine, Flame, Laser or Spread) and StartingRapid are debugging settings; a bad value is an error.
+        private static PlayerGun CreateStartingGun(Game game)
+        {
+            GunType gunType = GunType.Standard;
+            if (game.LaunchParameters.TryGetValue("StartingWeapon", out string weapon))
+            {
+                gunType = weapon switch
+                {
+                    "Standard" => GunType.Standard,
+                    "Machine" => GunType.MachineGun,
+                    "Spread" => GunType.Spread,
+                    "Flame" => GunType.Flame,
+                    "Laser" => GunType.Laser,
+                    _ => throw new InvalidOperationException($"StartingWeapon '{weapon}' must be Standard, Machine, Flame, Laser or Spread.")
+                };
+            }
+
+            var gun = new PlayerGun();
+            gun.Initialize(game.Content, gunType);
+            gun.Rapid = game.LaunchParameters.TryGetValue("StartingRapid", out string rapid) && rapid == "true";
+            return gun;
         }
         //public void InitializeJoystick(Guid joystickId, DirectInput directInput)
         //{
@@ -132,6 +183,37 @@ namespace RunAndGun.Actors
         //    //_joystick.Acquire();
             
         //}
+        // The ROM's player state (see RomPlayerBoxes) and the point, his sprite origin, that is tested against the enemies' boxes.
+        private int HitState
+        {
+            get { return _isInWater ? RomPlayerBoxes.InWater : JumpInProgress ? RomPlayerBoxes.Jumping : _isProne ? RomPlayerBoxes.Crouching : RomPlayerBoxes.Standing; }
+        }
+
+        public Point HitPoint
+        {
+            get { return new Point(RomOriginX(), _isInWater ? FeetY() : RomY()); }
+        }
+
+        public Point FeetPoint
+        {
+            get { return new Point(RomOriginX(), FeetY()); }
+        }
+
+        public Rectangle HitRegion(Vector2 enemyOrigin, int collisionCode)
+        {
+            return RomPlayerBoxes.Region(HitState, collisionCode, new Point((int)enemyOrigin.X, (int)enemyOrigin.Y));
+        }
+
+        // Whether an enemy (or bullet) with the given origin and collision code touches the player, as the ROM tests it: the player is his sprite origin.
+        public bool Hits(Vector2 enemyOrigin, int collisionCode)
+        {
+            // a player crouching in the water can't be seen by the enemies
+            if (_isInWater && CurrentInputState.DirectionDown)
+                return false;
+
+            return HitRegion(enemyOrigin, collisionCode).Contains(HitPoint);
+        }
+
         public bool IsVulnerable()
         {
             if (_spawnTimeRemaining > 0 || IsDying)
@@ -178,8 +260,6 @@ namespace RunAndGun.Actors
 
             if (!_game.GamePaused)
             {
-                this.Gun.Update(gameTime);
-
                 if (_spawnTimeRemaining > 0)
                     _spawnTimeRemaining -= (float)gameTime.ElapsedGameTime.TotalSeconds;
 
@@ -229,16 +309,10 @@ namespace RunAndGun.Actors
             IsJumping = false;
             JumpInProgress = false;
             _spawnDrop = false;
-            JumpTime = 0;
-            WasJumping = false;
-            _dropInProgress = false;
             _isProne = false;
-            MovingTowardsStairs = false;
-            MovingUpStairs = false;
-            MovingDownStairs = false;
-            SecuringStairStep = false;
             IsDying = false;
             Visible = true;
+            StartFalling(0, 0);
             _bossExitPhase = BossExitPhase.Drop;
         }
 
@@ -253,7 +327,7 @@ namespace RunAndGun.Actors
             {
                 case BossExitPhase.Drop:
                     Velocity.X = 0;
-                    base.ApplyPhysics(gameTime);
+                    ApplyRomPhysics(gameTime);
                     if (IsOnGround)
                     {
                         _bossExitPhase = BossExitPhase.Approach;
@@ -274,10 +348,7 @@ namespace RunAndGun.Actors
                     CurrentInputState.Movement = 1f;
                     if (IsOnGround && !_bossExitJumpStarted)
                     {
-                        JumpTime = 0;
-                        WasJumping = false;
-                        IsJumping = true;
-                        JumpInProgress = true;
+                        StartJump();
                         _bossExitJumpStarted = true;
                     }
                     Move(gameTime);
@@ -318,7 +389,7 @@ namespace RunAndGun.Actors
         {
             //Position.X = currentStage.CameraPosition + new Vector2(5, 0);
             playerDirection = PlayerDirection.Right;
-            WorldPosition = CurrentStage.CameraPosition + new Vector2(5, 0);
+            WorldPosition = CurrentStage.CameraPosition + new Vector2(RomSpawnScreenX - CenterOffsetX, 0);
             //Position.Y = 0;
             this.WorldPosition.Y = 0;
             WorldPosition.Y = 0;
@@ -326,6 +397,12 @@ namespace RunAndGun.Actors
             IsDying = false;
             _spawnDrop = true;
             _spawnTimeRemaining = _spawnTime;
+            _yFraction = 0;
+            _yVelocity = 0;
+            _edgeFall = false;
+            _airDirection = 0;
+            JumpInProgress = true;
+            IsOnGround = false;
             
         }
         private void UpdateSpawnFlicker(CVGameTime gameTime)
@@ -374,7 +451,7 @@ namespace RunAndGun.Actors
                 SpawnDrop = _spawnDrop,
                 OnWater = IsWading,
                 Prone = _isProne,
-                Walking = Math.Abs(Velocity.X) > 0 || MovingUpStairs || MovingDownStairs ||
+                Walking = Math.Abs(Velocity.X) > 0 ||
                     CurrentInputState.DirectionLeft != CurrentInputState.DirectionRight,
                 Aim = CurrentAim()
             };
@@ -383,8 +460,7 @@ namespace RunAndGun.Actors
         // The origin of the ROM's player sprite, in the world.
         private Vector2 SpriteOrigin()
         {
-            Rectangle feet = BoundingBox();
-            return new Vector2(feet.Center.X, feet.Bottom - (_pose.OriginInWater ? 0 : OriginAboveFeet));
+            return new Vector2(RomOriginX(), FeetY() - (_pose.OriginInWater ? 0 : OriginAboveFeet));
         }
 
         public void GetInput()
@@ -544,225 +620,81 @@ namespace RunAndGun.Actors
 
         public override void Move(CVGameTime gameTime)
         {
-            #region Set Horizontal Velocity, if Player isn't in the process of performing an automated action such as climbing stairs
-            if ((!this.IsOnStairs ||
-                (this.IsOnStairs && this.StandingOnStairTop())) && 
-                !this.SecuringStairStep && 
-                !this.MovingTowardsStairs)
+            if (this.IsDying && !this.IsOnGround)
             {
-                if (this.IsDying && !this.IsOnGround)
-                {
-                    // player knocked BACKWARDS at full velocity while in midair dying animation
-                    Velocity.X = -(int)this.playerDirection * MaxGroundVelocity;
-                }
-                else
-                {
-                    Velocity.X = CurrentInputState.Movement * MaxGroundVelocity;
-                    //this.Status = Player.PlayerStatus.Running;
-                    if (this.Velocity.X > 0)
-                        this.playerDirection = Player.PlayerDirection.Right;
-                    else if (this.Velocity.X < 0)
-                        this.playerDirection = Player.PlayerDirection.Left;
-                }
+                // player knocked BACKWARDS at full velocity while in midair dying animation
+                Velocity.X = -(int)this.playerDirection * MaxGroundVelocity;
             }
-            #endregion
+            else
+            {
+                Velocity.X = CurrentInputState.Movement * MaxGroundVelocity;
+                if (this.Velocity.X > 0)
+                    this.playerDirection = Player.PlayerDirection.Right;
+                else if (this.Velocity.X < 0)
+                    this.playerDirection = Player.PlayerDirection.Left;
+            }
 
             if (!IsDying)
             {
                 #region Walk Left or Right
-                if ((!this.IsOnStairs ||
-                    (this.IsOnStairs && this.StandingOnStairTop())) &&
-                    !this.SecuringStairStep)
+                // like the ROM, pressing both makes him go right
+                if (CurrentInputState.DirectionRight)
                 {
-                    if (CurrentInputState.DirectionLeft)
-                    {
-                        this.Velocity.X = -MaxGroundVelocity;
-                        this.playerDirection = Player.PlayerDirection.Left;
-                    }
-                    else if (CurrentInputState.DirectionRight)
-                    {
-                        this.Velocity.X = MaxGroundVelocity;
-                        this.playerDirection = Player.PlayerDirection.Right;
-                    }
-                
+                    this.Velocity.X = MaxGroundVelocity;
+                    this.playerDirection = Player.PlayerDirection.Right;
+                }
+                else if (CurrentInputState.DirectionLeft)
+                {
+                    this.Velocity.X = -MaxGroundVelocity;
+                    this.playerDirection = Player.PlayerDirection.Left;
                 }
                 #endregion
 
                 #region Player Ducking
-                if (!this.IsOnStairs)
-                {
-                    // player only stays prone as long as he is pressing down.
-                    this._isProne = false;
-                    if (CurrentInputState.DirectionDown)
-                    {
-                        if (this.FindNearbyStairtop().HasValue)
-                        {
-                            Vector2? moveToLocation = this.FindNearbyStairtop();
-                            if (moveToLocation.Value.X == this.BoundingBox().Center.X)
-                            {
-                                // player already aligned with stairs                            
-                                moveToLocation = null;
-                                this.Velocity.X = 0;
-                                this.MovingTowardsStairs = false;
-                            }
-                            else if (moveToLocation.Value.X < (int)this.BoundingBox().Center.X)
-                            {
-                                this.playerDirection = PlayerDirection.Left;
-                                this.Velocity.X = -1;
-                            }
-                            else
-                            {
-                                this.playerDirection = PlayerDirection.Right;
-                                this.Velocity.X = 1;
-                            }
-
-                            if (moveToLocation.HasValue)
-                            {
-                                this.MovingTowardsStairsPosition = (int)moveToLocation.Value.X;
-                                this.MovingTowardsStairs = true;
-                                this.MovingTowardsStairsAscending = false;
-                            }
-                        }
-                        else if (this.Velocity.X == 0 && this.IsOnGround == true)
-                        {
-                            this._isProne = true;
-                        }
-                    }
-                }
-                #endregion
-
-                #region Initiate or Continue Move Towards Stairs if not on stairs and stairs are nearby
-                if (this.IsOnGround && !this.IsOnStairs && 
-                    (this.CurrentInputState.DirectionUp || this.MovingTowardsStairs))
-                {
-                    // are there stairs nearby?  
-                    Vector2? moveToLocation = this.FindNearbyStairbase();
-                    
-                    if (moveToLocation.HasValue)
-                    {   
-                        if (moveToLocation.Value.X == this.BoundingBox().Center.X)
-                        {
-                            // player already aligned with stairs                            
-                            moveToLocation = null;
-                            this.Velocity.X = 0;
-                            this.MovingTowardsStairs = false;
-                        }
-                        else if (moveToLocation.Value.X < (int)this.BoundingBox().Center.X)
-                        {                            
-                            this.playerDirection = PlayerDirection.Left;
-                            this.Velocity.X = -1;
-                        }
-                        else
-                        {
-                            this.playerDirection = PlayerDirection.Right;
-                            this.Velocity.X = 1;
-                        }
-
-                        if (moveToLocation.HasValue)
-                        {
-                            this.MovingTowardsStairsPosition = (int)moveToLocation.Value.X;
-                            this.MovingTowardsStairs = true;
-                            this.MovingTowardsStairsAscending = true;
-                        }
-                    }
-
-                    // if yes, then what are the nearest set of stairs?
-
-                    // if the player is not already 
-                }
+                // player only stays prone as long as he is pressing down.
+                this._isProne = CurrentInputState.DirectionDown && this.Velocity.X == 0 && this.IsOnGround;
                 #endregion
 
                 #region Begin Jump/Drop Down
-                // Jump/Drop Down
-                if (!this.PreviousInputState.JumpButtonPressed && this.CurrentInputState.JumpButtonPressed && this.IsOnGround && !this.MovingUpStairs && !this.MovingDownStairs && !this.MovingTowardsStairs)
+                // A player in the water can't jump
+                if (!this.PreviousInputState.JumpButtonPressed && this.CurrentInputState.JumpButtonPressed && this.IsOnGround && !this._isInWater)
                 {
-                    // cancel prone status if it's activated.
-                    this._isProne = false;
-                    if (CurrentInputState.DirectionDown && 
-                        ((this.BoundingBox().Bottom / CurrentStage.TileHeight) < CurrentStage.MapHeight-1))
+                    bool onlyDown = CurrentInputState.DirectionDown && !CurrentInputState.DirectionLeft && !CurrentInputState.DirectionRight;
+                    if (!onlyDown)
                     {
-                        // player is dropping down                    
-                        this._dropInProgress = true;
-                        this._ignoreNextPlatform = true;
+                        StartJump();
                     }
-                    else
+                    else if (CurrentStage.HasRomCollisionBelow(RomOriginX(), FeetY()))
                     {
-                        // initiate jump.
-                        this.IsJumping = true;
-                        this.JumpInProgress = true;
-                    }                    
-                }
-
-                #endregion
-                
-                #region Move Up Stairs if on stairs and pressing up
-                if (this.IsOnStairs && 
-                    (CurrentInputState.DirectionUp ||
-                    (CurrentInputState.DirectionRight && this._isOnStairsRight) || 
-                    (CurrentInputState.DirectionLeft && this._isOnStairsLeft)) && 
-                    !this.MovingDownStairs && !this.MovingUpStairs && 
-                    !this.StandingOnStairTop())
-                {
-                    MovingUpStairs = true;
-                    _lastStairtopHeight = this.BoundingBox().Bottom;
-                    if (this._isOnStairsLeft)
-                        playerDirection = PlayerDirection.Left;
-                    else
-                        playerDirection = PlayerDirection.Right;
-                    
+                        // down and jump drops through the floor, if there is anything below to land on
+                        _isProne = false;
+                        StartFalling(EdgeFallDistance, 0);
+                    }
                 }
                 #endregion
 
-                #region Move Down Stairs if on stairs and pressing down
-                if (this.IsOnStairs && 
-                    (CurrentInputState.DirectionDown ||
-                    (CurrentInputState.DirectionRight && this._isOnStairsLeft) || 
-                    (CurrentInputState.DirectionLeft && this._isOnStairsRight)) &&
-                    !this.MovingDownStairs && !this.MovingUpStairs)
-                {
-                    MovingDownStairs = true;
-                    _lastStairtopHeight = this.BoundingBox().Bottom;
-                    if (this._isOnStairsLeft)
-                        playerDirection = PlayerDirection.Right;
-                    else
-                        playerDirection = PlayerDirection.Left;
-                }
-                #endregion
-
-                
-                if (!this.MovingDownStairs && !this.MovingUpStairs & !this.SecuringStairStep)
-                {
-                    #region Point Gun
-                    if (CurrentInputState.DirectionUp && !CurrentInputState.DirectionLeft && !CurrentInputState.DirectionRight)
-                        gunDirection = GunDirection.StraightUp;
-                    else if (CurrentInputState.DirectionDown && !CurrentInputState.DirectionLeft && !CurrentInputState.DirectionRight && JumpInProgress)
-                        gunDirection = GunDirection.StraightDown;
-                    else if (CurrentInputState.DirectionUp && (CurrentInputState.DirectionLeft || CurrentInputState.DirectionRight))
-                        gunDirection = GunDirection.High;
-                    else if (CurrentInputState.DirectionDown && (CurrentInputState.DirectionLeft || CurrentInputState.DirectionRight))
-                        gunDirection = GunDirection.Low;
-                    else
-                        gunDirection = GunDirection.Neutral;
-                    #endregion
-                }
+                #region Point Gun
+                if (CurrentInputState.DirectionUp && !CurrentInputState.DirectionLeft && !CurrentInputState.DirectionRight)
+                    gunDirection = GunDirection.StraightUp;
+                else if (CurrentInputState.DirectionDown && !CurrentInputState.DirectionLeft && !CurrentInputState.DirectionRight && JumpInProgress)
+                    gunDirection = GunDirection.StraightDown;
+                else if (CurrentInputState.DirectionUp && (CurrentInputState.DirectionLeft || CurrentInputState.DirectionRight))
+                    gunDirection = GunDirection.High;
+                else if (CurrentInputState.DirectionDown && (CurrentInputState.DirectionLeft || CurrentInputState.DirectionRight))
+                    gunDirection = GunDirection.Low;
                 else
-                {
                     gunDirection = GunDirection.Neutral;
-                }
+                #endregion
 
                 
 
                 #region Fire gun if button pressed
 
-                if (((!PreviousInputState.WeaponButtonPressed || Gun.Automatic) && CurrentInputState.WeaponButtonPressed) &&
-                    // firing gun (note: player cannot fire gun while underwater, or aim down while wading)
-                    !(this._isInWater && this._isProne) &&
+                // firing gun (note: player cannot fire gun while underwater, or aim down while wading)
+                if (!(this._isInWater && this._isProne) &&
                     !(IsWading && gunDirection == GunDirection.Low))
                 {
-                    if (this.Gun.RecoilTimeRemaining <= 0)
-                    {
-                        FireGun(Gun);
-                    }
+                    UpdateGun(Gun);
                 }
                 #endregion
 
@@ -776,110 +708,22 @@ namespace RunAndGun.Actors
 
         public override void ApplyPhysics(CVGameTime gameTime)
         {
-            if (this.MovingTowardsStairs)
-            {
-                Rectangle playerbounds = this.BoundingBox();
-                StageTile st = null;
-                if ((this.playerDirection == PlayerDirection.Left && this.MovingTowardsStairsPosition > playerbounds.Left) ||
-                    (this.playerDirection == PlayerDirection.Right && this.MovingTowardsStairsPosition < playerbounds.Right))
-                {
-                    if (this.playerDirection == PlayerDirection.Left)
-                    {
-                        this.WorldPosition.X += (this.MovingTowardsStairsPosition - playerbounds.Left);
-                    }
-                    if (this.playerDirection == PlayerDirection.Right)
-                    {
-                        this.WorldPosition.X += (this.MovingTowardsStairsPosition - playerbounds.Right);
-                    }
-                    this.MovingTowardsStairs = false;
-                    this.MovingTowardsStairsPosition = 0;
-                    if (this.MovingTowardsStairsAscending)
-                    {
-                        this.MovingUpStairs = true;
-                        st = CurrentStage.getStageTileByWorldPosition(playerbounds.Center.X, playerbounds.Bottom);
-                        this._isOnStairsLeft = st.CollisionType == StageTile.TileCollisionType.StairsBottomLeft;
-                        this._isOnStairsRight = st.CollisionType == StageTile.TileCollisionType.StairsBottomRight;
-                    }
-                    else
-                    {
-                        this.MovingDownStairs = true;
-                        st = CurrentStage.getStageTileByWorldPosition(playerbounds.Center.X, playerbounds.Bottom + 1);
-                        this._isOnStairsLeft = st.CollisionType == StageTile.TileCollisionType.StairsLeft;
-                        this._isOnStairsRight = st.CollisionType == StageTile.TileCollisionType.StairsRight;
-                    }
-                    
-
-                    _lastStairtopHeight = this.BoundingBox().Bottom;
-                }                
-            }
-            if (this.MovingUpStairs)
-            {
-                if (this._isOnStairsRight)
-                {
-                    this.WorldPosition.X += 1;
-                    this.WorldPosition.Y -= 1;                    
-                }
-                else if (this._isOnStairsLeft)
-                {
-                    this.WorldPosition.X -= 1;
-                    this.WorldPosition.Y -= 1;                    
-                }
-                if (this.BoundingBox().Bottom <= _lastStairtopHeight - _stairHeight)
-                {
-                    this.SecuringStairStep = true;
-                    this.MovingDownStairs = false;
-                    this.MovingUpStairs = false;
-                    this.PreviousBottom = this.BoundingBox().Bottom;
-                }
-            }
-            else if (this.MovingDownStairs)
-            {
-                if (this.BoundingBox().Bottom + 1 <= _lastStairtopHeight + _stairHeight)
-                {
-                    if (this._isOnStairsRight)
-                    {
-                        this.WorldPosition.X -= 1;
-                        this.WorldPosition.Y += 1;
-                    }
-                    else if (this._isOnStairsLeft)
-                    {
-                        this.WorldPosition.X += 1;
-                        this.WorldPosition.Y += 1;
-                    }
-                }
-                else
-                {
-                    this.MovingDownStairs = false;
-                    this.MovingUpStairs = false;
-                    this.SecuringStairStep = true;
-                    this.PreviousBottom = this.BoundingBox().Bottom;
-                    base.ApplyPhysics(gameTime);
-                }
-            }
-            //else if (this.SecuringStairStep)
-            //{
-                
-            //    this.SecuringStairStep = false;
-            //}
-            else
-            {
-                base.ApplyPhysics(gameTime);
-            }
+            ApplyRomPhysics(gameTime);
             
             // do not allow player to move off left side of camera view.
             if (_bossExitPhase == BossExitPhase.None)
             {
-                this.WorldPosition.X = MathHelper.Clamp(this.WorldPosition.X, CurrentStage.CameraPosition.X, this.WorldPosition.X);
+                float cameraX = CurrentStage.CameraPosition.X;
+                this.WorldPosition.X = MathHelper.Clamp(this.WorldPosition.X, cameraX + RomMinScreenX - CenterOffsetX, cameraX + RomMaxScreenX - CenterOffsetX);
 
-                if (!CurrentStage.AutoScroll)
+                if (!CurrentStage.AutoScroll && CanScrollStage())
                 {
-                    if (this.WorldPosition.X > this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3))
-                        CurrentStage.CameraPosition.X += this.WorldPosition.X - (this.CurrentStage.CameraPosition.X + Game.iScreenModelWidth - (this.Width * 3));
+                    // Like the ROM, the player stays at the scroll point while the stage moves by however far he walks past it.
+                    float overshoot = this.WorldPosition.X + CenterOffsetX - (cameraX + ScrollPointX());
+                    if (overshoot > 0)
+                        CurrentStage.CameraPosition.X += overshoot;
 
-                    if (this.WorldPosition.X > (this.CurrentStage.MapWidth * CurrentStage.TileWidth - Game.iScreenModelWidth ))
-                    {
-                        CurrentStage.AutoScroll = true;
-                    }
+                    CurrentStage.BeginAutoScrollIfAtStageEnd();
                 }
             }
 
@@ -887,64 +731,183 @@ namespace RunAndGun.Actors
                 this.CurrentInputState.Movement = 0.0f;
                         
         }
-        public Vector2? FindNearbyStairbase()
+
+        private int RomOriginX() { return (int)WorldPosition.X + CenterOffsetX; }
+
+        private int RomY() { return (int)WorldPosition.Y + OriginBelowPosition; }
+
+        private int FeetY() { return RomY() + FeetBelowOrigin; }
+
+        // Moves the way the ROM does: the speed is added to the position in 1/256 pixels, and the remainder carries over to the next frame.
+        private void MoveY()
         {
-            int searchRange = CurrentStage.TileWidth;
+            int total = (int)WorldPosition.Y * 256 + _yFraction + _yVelocity;
+            WorldPosition.Y = total >> 8;
+            _yFraction = total & 0xFF;
+            Velocity.Y = _yVelocity / 256f;
+        }
 
-            Rectangle playerbounds = this.BoundingBox(new Vector2(0f, 1f));
-            Rectangle playerSearchbounds = new Rectangle(playerbounds.Left - searchRange , playerbounds.Top, playerbounds.Width + searchRange, playerbounds.Height);
-            
-            int leftTile = (int)Math.Floor((float)(playerSearchbounds.Left) / CurrentStage.TileWidth);
-            leftTile = leftTile < 0 ? 0 : leftTile;
-            int rightTile = (int)Math.Ceiling(((float)(playerSearchbounds.Right) / CurrentStage.TileWidth)) - 1;
-            int bottomTile = (int)Math.Ceiling(((float)playerSearchbounds.Bottom / CurrentStage.TileHeight)) - 1;
+        private void StartJump()
+        {
+            _isProne = false;
+            JumpInProgress = true;
+            _edgeFall = false;
+            _yVelocity = RomJumpVelocity;
+            _airDirection = 0;
+            _jumpStartedThisFrame = true;
+            IsOnGround = false;
+        }
 
-            for (int x = leftTile; x <= rightTile; ++x)
+        // Falls without a jump, like walking off a ledge or dropping through a floor: the fall can't land until it has gone the distance.
+        private void StartFalling(int distance, int direction)
+        {
+            _isProne = false;
+            _edgeFall = true;
+            _edgeFallEndY = RomY() + distance;
+            _airDirection = direction;
+            _yVelocity = 0;
+            IsOnGround = false;
+        }
+
+        private void SteerInAir()
+        {
+            if (CurrentInputState.DirectionRight)
+                _airDirection = 1;
+            else if (CurrentInputState.DirectionLeft)
+                _airDirection = -1;
+        }
+
+        private void Land(int collisionCode)
+        {
+            int feetY = FeetY();
+            WorldPosition.Y += (feetY / 16) * 16 + 4 - feetY;
+            _yVelocity = 0;
+            Velocity.Y = 0;
+            JumpInProgress = false;
+            _edgeFall = false;
+            _spawnDrop = false;
+            IsOnGround = true;
+            _isInWater = collisionCode == Stage.RomWater;
+            RomAudio.PlayEffect(GameSounds.PlayerLand);
+        }
+
+        private void ApplyRomPhysics(CVGameTime gameTime)
+        {
+            previousPosition = WorldPosition;
+
+            if (IsDying)
+                DeathPhysics();
+            else if (_edgeFall)
+                EdgeFallPhysics();
+            else if (JumpInProgress || _spawnDrop)
+                JumpPhysics();
+            else
+                GroundPhysics();
+
+            WorldPosition.X += Velocity.X;
+            HandleSolids(gameTime);
+        }
+
+        private void GroundPhysics()
+        {
+            int code = CurrentStage.GetRomCollisionCode(RomOriginX() + Velocity.X, FeetY());
+            if (code == Stage.RomEmpty && _bossExitPhase == BossExitPhase.None)
             {
-                StageTile stageTile = CurrentStage.getStageTileByGridPosition(x, bottomTile);
-                if (stageTile.CollisionType == StageTile.TileCollisionType.StairsBottomLeft || stageTile.CollisionType == StageTile.TileCollisionType.StairsBottomRight)
+                // walked off the edge; the X movement of this frame still happens
+                StartFalling(EdgeFallDistance, (int)playerDirection);
+            }
+            else if (code != Stage.RomEmpty)
+            {
+                _isInWater = code == Stage.RomWater;
+            }
+        }
+
+        private void JumpPhysics()
+        {
+            Velocity.X = 0;
+            if (_jumpStartedThisFrame)
+            {
+                _jumpStartedThisFrame = false;
+                return;
+            }
+
+            if (_yVelocity >= 0)
+            {
+                // Falling fast enough to land, the ROM looks for the ground at its own pace: always when fast, and only near the top of a tile when slower.
+                int fall = _yVelocity >> 8;
+                bool check = fall >= 4 || (fall >= 1 && (RomY() & 15) < 8);
+                if (check)
                 {
-                    foreach(var platform in CurrentStage.getTilePlatformBoundsByGridPosition(x, bottomTile))
+                    int code = CurrentStage.GetRomCollisionCode(RomOriginX(), FeetY());
+                    if (code != Stage.RomEmpty)
                     {
-                        return new Vector2(platform.PlatformBounds.Center.X, platform.PlatformBounds.Bottom);                        
+                        SteerInAir();
+                        Land(code);
+                        Velocity.X = _airDirection;
+                        return;
                     }
                 }
             }
-
-            return null;
-        }
-        public Vector2? FindNearbyStairtop()
-        {
-            int searchRange = CurrentStage.TileWidth;
-
-            Rectangle playerbounds = this.BoundingBox(new Vector2(0f, 1f));
-            Rectangle playerSearchbounds = new Rectangle(playerbounds.Left - searchRange, playerbounds.Top, playerbounds.Width + searchRange, playerbounds.Height);
-
-            int leftTile = (int)Math.Floor((float)(playerSearchbounds.Left) / CurrentStage.TileWidth);
-            leftTile = leftTile < 0 ? 0 : leftTile;
-            int rightTile = (int)Math.Ceiling(((float)(playerSearchbounds.Right) / CurrentStage.TileWidth)) - 1;
-            int bottomTile = (int)Math.Ceiling(((float)playerSearchbounds.Bottom / CurrentStage.TileHeight)) - 1;
-
-            for (int x = leftTile; x <= rightTile; ++x)
+            else if (_bossExitPhase == BossExitPhase.None &&
+                CurrentStage.GetRomCollisionCode(RomOriginX(), RomY() - CeilingHeight) == Stage.RomSolid)
             {
-                StageTile stageTile = CurrentStage.getStageTileByGridPosition(x, bottomTile);                
-                if (stageTile != null && stageTile.IsStairs())
+                _yVelocity = 0;
+            }
+
+            _yVelocity += RomGravity;
+            MoveY();
+            SteerInAir();
+            Velocity.X = _airDirection;
+        }
+
+        private void EdgeFallPhysics()
+        {
+            Velocity.X = 0;
+            if (RomY() >= _edgeFallEndY)
+            {
+                int code = CurrentStage.GetRomCollisionCode(RomOriginX(), FeetY());
+                if (code != Stage.RomEmpty)
                 {
-                    Rectangle? stairTopBounds = CurrentStage.getStairTopBoundsByGridPosition(x, bottomTile);
-                    if (stairTopBounds.HasValue)
-                    {
-                        if (stairTopBounds.Value.Top == this.BoundingBox().Bottom)
-                        {
-                            return new Vector2(stairTopBounds.Value.Center.X, stairTopBounds.Value.Bottom);
-                        }
-                    }
+                    Land(code);
+                    return;
                 }
             }
 
-            return null;
+            _yVelocity += RomGravity;
+            MoveY();
+            if (RomY() >= _edgeFallEndY)
+                SteerInAir();
+            Velocity.X = _airDirection;
         }
 
-        public override void HandleCollisions(CVGameTime gameTime)
+        // The ROM throws the player up and back when killed, and he lands once he is falling fast enough on anything that isn't water.
+        private void DeathPhysics()
+        {
+            Velocity.X = 0;
+            if (IsOnGround)
+                return;
+
+            if (_yVelocity >= 0x200)
+            {
+                int code = CurrentStage.GetRomCollisionCode(RomOriginX(), FeetY());
+                if (code != Stage.RomEmpty && code != Stage.RomWater)
+                {
+                    int feetY = FeetY();
+                    WorldPosition.Y += (feetY / 16) * 16 + 4 - feetY;
+                    _yVelocity = 0;
+                    Velocity.Y = 0;
+                    JumpInProgress = false;
+                    IsOnGround = true;
+                    return;
+                }
+            }
+
+            _yVelocity += RomGravity;
+            MoveY();
+            Velocity.X = -(int)playerDirection;
+        }
+
+        private void HandleSolids(CVGameTime gameTime)
         {
 
             if (this.WorldPosition.Y > Game.iScreenModelHeight && IsDying == false)
@@ -960,148 +923,33 @@ namespace RunAndGun.Actors
                 playerbounds = this.BoundingBox();
             }
 
-            bool playerwasonground = this.IsOnGround;
-            bool playerwasonstairs = this.IsOnStairs;
-            bool droppedthroughplatform = false;
-
-            // get nearest tile below player.
-            this.IsOnGround = false;
-            this._isOnStairsLeft = false;
-            this._isOnStairsRight = false;
-            
             int leftTile = (int)Math.Floor((float)playerbounds.Left / CurrentStage.TileWidth);
             int rightTile = (int)Math.Ceiling(((float)playerbounds.Right / CurrentStage.TileWidth)) - 1;
             int topTile = (int)Math.Floor((float)playerbounds.Top / CurrentStage.TileHeight);
             int bottomTile = (int)Math.Ceiling(((float)playerbounds.Bottom / CurrentStage.TileHeight)) - 1;
 
-            // For each potentially colliding platform tile,
+            // walls keep the player from walking into them
             for (int y = topTile; y <= bottomTile; ++y)
             {
                 for (int x = leftTile; x <= rightTile; ++x)
                 {
                     StageTile stageTile = CurrentStage.getStageTileByGridPosition(x, y);
 
-                    if (stageTile != null)
+                    if (stageTile != null && stageTile.IsImpassable() && _bossExitPhase != BossExitPhase.Jump)
                     {
-                        if (stageTile.IsImpassable() && _bossExitPhase != BossExitPhase.Jump)
+                        Rectangle tilebounds = CurrentStage.getTileBoundsByGridPosition(x, y);
+                        Vector2 depth = RectangleExtensions.GetIntersectionDepth(playerbounds, tilebounds);
+
+                        if (playerbounds.Intersects(tilebounds))
                         {
-                            Rectangle tilebounds = CurrentStage.getTileBoundsByGridPosition(x, y);
-                            Vector2 depth = RectangleExtensions.GetIntersectionDepth(playerbounds, tilebounds);
-
-                            if (playerbounds.Intersects(tilebounds))
-                            {
-                                WorldPosition = new Vector2(WorldPosition.X + depth.X, WorldPosition.Y);
-                                playerbounds = this.BoundingBox();
-                            }
-                        }                                                        
-                        else if (stageTile.IsStairs() && y == bottomTile)
-                        {
-                            if (playerwasonstairs || CurrentInputState.DirectionUp || SecuringStairStep)
-                            {
-                                List<Platform> tileboundsList = CurrentStage.getTilePlatformBoundsByGridPosition(x, bottomTile);
-                                foreach (Platform platformBounds in tileboundsList)
-                                {
-                                    Rectangle tileBounds = platformBounds.PlatformBounds;
-                                    Vector2 depth = RectangleExtensions.GetIntersectionDepth(playerbounds, tileBounds);
-
-                                    if (this.PreviousBottom <= tileBounds.Top && Velocity.Y >= 0 && playerbounds.Intersects(tileBounds))
-                                    //if (Velocity.Y >= 0 && (depth.Y < 0)) // || this.IgnoreNextPlatform))
-                                    {
-                                        if (this._ignoreNextPlatform == false)
-                                        {
-                                            this.JumpInProgress = false;
-                                            this._dropInProgress = false;
-                                            this.IsOnGround = true;
-                                            this.SecuringStairStep = false;
-
-                                            this.WorldPosition.Y += depth.Y;
-
-
-                                            if (stageTile.CollisionType == StageTile.TileCollisionType.StairsLeft)
-                                            {
-                                                this._isOnStairsLeft = true;
-                                                if (!this.StandingOnStairTop())
-                                                    this.WorldPosition.X += tileBounds.Left - this.BoundingBox().Left;
-                                            }
-                                            else
-                                            {
-                                                this._isOnStairsRight = true;
-                                                if (!this.StandingOnStairTop())
-                                                    this.WorldPosition.X += tileBounds.Right - (this.BoundingBox().Right);
-                                            }
-
-                                            // perform further collisions with the new bounds
-                                            playerbounds = this.BoundingBox();
-
-                                        }
-                                        else
-                                        {
-                                            droppedthroughplatform = true;
-                                        }
-                                    }
-                                }
-                            }
-                        }                        
-                        else if (stageTile.IsPlatform() && y == bottomTile)
-                        {
-
-                            List<Platform> platforms = CurrentStage.getTilePlatformBoundsByGridPosition(x, bottomTile);
-                            foreach (Platform platform in platforms)
-                            {
-                                Rectangle tilebounds = platform.PlatformBounds;
-                                Vector2 depth = RectangleExtensions.GetIntersectionDepth(playerbounds, tilebounds);
-
-                                if (this.PreviousBottom <= tilebounds.Top && Velocity.Y >= 0 && playerbounds.Intersects(tilebounds))
-                                //if (Velocity.Y >= 0 && (depth.Y < 0)) // || this.IgnoreNextPlatform))
-                                {
-                                    if (this._ignoreNextPlatform == false)
-                                    {
-                                        this.JumpInProgress = false;
-                                        this._dropInProgress = false;
-                                        this.IsOnGround = true;
-                                        this.SecuringStairStep = false;
-                                        if (stageTile.IsWaterPlatform())
-                                            this._isInWater = true;
-                                        else
-                                            this._isInWater = false;
-
-                                        this.WorldPosition.Y += depth.Y;
-                                        // perform further collisions with the new bounds
-                                        playerbounds = this.BoundingBox();
-
-                                    }
-                                    else
-                                    {
-                                        droppedthroughplatform = true;
-                                    }
-                                }
-                            }
+                            WorldPosition = new Vector2(WorldPosition.X + depth.X, WorldPosition.Y);
+                            playerbounds = this.BoundingBox();
                         }
                     }
                 }
             }
-            
-
-            if (droppedthroughplatform)
-                this._ignoreNextPlatform = false;
-
-            if (this.IsOnGround)
-                this._spawnDrop = false;
-
-            if (this.IsOnGround && !playerwasonground)
-            {
-                //Debug.WriteLine("Player Hit Ground " + gameTime.ElapsedGameTime.Seconds.ToString());
-                RomAudio.PlayEffect(GameSounds.PlayerLand);
-            }
-
-            this.DebugInfo += this.IsOnStairs;
-            //this.DebugInfo += " " + this.BoundingBox().ToString();
-
-            if (playerwasonground && !IsOnGround)
-                Velocity.Y = 0;
-
-            this.PreviousBottom = playerbounds.Bottom;
         }
+
         public override Rectangle BoundingBox()
         {
             //int iFootWidth = 8;
@@ -1175,77 +1023,6 @@ namespace RunAndGun.Actors
                 return this.BoundingBox();
             }
         }
-        public bool StandingOnStairTop()
-        {
-            Rectangle playerbounds = this.BoundingBox(new Vector2(0f, 1f));
-            List<StageTile> tiles = new List<StageTile>();
-
-            int leftTile = (int)Math.Floor((float)playerbounds.Left / CurrentStage.TileWidth);
-            int rightTile = (int)Math.Ceiling(((float)playerbounds.Right / CurrentStage.TileWidth)) - 1;            
-            int bottomTile = (int)Math.Ceiling(((float)playerbounds.Bottom / CurrentStage.TileHeight)) - 1;
-
-            bool bReturnValue = false;
-            
-            for (int x = leftTile; x <= rightTile; ++x)
-                {   
-                    StageTile stageTile = CurrentStage.getStageTileByGridPosition(x, bottomTile);
-
-                    if (stageTile.IsStairs())
-                    {
-                        if ((stageTile.CollisionType == StageTile.TileCollisionType.StairsLeft && !CurrentStage.getStageTileByGridPosition(x - 1, bottomTile - 1).IsStairs()) ||
-                            (stageTile.CollisionType == StageTile.TileCollisionType.StairsRight && !CurrentStage.getStageTileByGridPosition(x + 1, bottomTile - 1).IsStairs()))
-                        {
-                            if (this.BoundingBox().Bottom == CurrentStage.getStairTopBoundsByGridPosition(x, bottomTile).Value.Top)
-                            //if (playerbounds.Intersects(currentStage.getStairTopBoundsByGridPosition(x, bottomTile)))
-                                bReturnValue = true;
-                        }
-                    }
-                }
-
-            return bReturnValue;
-
-        }
-        
-        protected override float DoJump(float velocityY, CVGameTime gameTime)
-        {
-            float launchVelocity = 0f;
-            if (IsDying)
-                launchVelocity = JumpLaunchVelocityDying;
-            else
-                launchVelocity = JumpLaunchVelocity;
-
-
-            // If the player wants to jump
-            if (this.IsJumping || this.JumpInProgress)
-            {
-                // Begin or continue a jump
-                if ((!this.WasJumping && this.IsOnGround) || this.JumpTime > 0.0f)
-                {
-                    this.JumpTime += (float)gameTime.ElapsedGameTime.TotalSeconds;
-                    //sprite.PlayAnimation(jumpAnimation);
-                }
-
-                // If we are in the ascent of the jump
-                if (0.0f < this.JumpTime && this.JumpTime <= MaxJumpTime)
-                {
-                    // Fully override the vertical velocity with a power curve that gives players more control over the top of the jump
-                    velocityY = launchVelocity * (1.0f - (float)Math.Pow(this.JumpTime / MaxJumpTime, Player.JumpControlPower));
-                }
-                else
-                {
-                    // Reached the apex of the jump
-                    this.JumpTime = 0.0f;
-                }
-            }
-            else
-            {
-                // Continues not jumping or cancels a jump in progress
-                this.JumpTime = 0.0f;
-            }
-            this.WasJumping = this.IsJumping;
-
-            return velocityY;
-        }
         public override void Die(CVGameTime gameTime)
         {
             RomAudio.PlayEffect(GameSounds.PlayerDeath);
@@ -1255,67 +1032,42 @@ namespace RunAndGun.Actors
 
             IsDying = true;
 
-            // player knocked into the air, creating jump effect             
-            IsOnGround = true; //make player seem as if they were on ground even if they were killed midair, to create jump effect.
-            IsJumping = true;
+            // player is knocked up and back, whatever he was doing
+            IsOnGround = false;
             JumpInProgress = true;
-            if (playerDirection == PlayerDirection.Right)
-            {
-                CurrentInputState.Movement = -1.0f;
-                Velocity.X = -MaxGroundVelocity;
-            }
-            else
-            {
-                CurrentInputState.Movement = 1.0f;
-                Velocity.X = MaxGroundVelocity;
-            }
+            _edgeFall = false;
+            _isProne = false;
+            _yVelocity = RomDeathVelocity;
 
             // player loses special gun if they die.
-            if (Gun.GunType != GunType.Standard)
+            if (Gun.GunType != GunType.Standard || Gun.Rapid)
             {
-                Gun = new PlayerGun();
-                Gun.Initialize(_game.Content, GunType.Standard);
+                var standard = new PlayerGun();
+                standard.Initialize(_game.Content, GunType.Standard);
+                standard.TakeOver(Gun);
+                Gun = standard;
             }
         }
-        private void FireGun(PlayerGun gun)
+
+        // Runs once a frame, as the ROM's check_player_fire does.
+        private void UpdateGun(PlayerGun gun)
         {
-            int gunAngle = 90;
+            bool buttonDown = CurrentInputState.WeaponButtonPressed;
+            bool buttonPressed = buttonDown && !PreviousInputState.WeaponButtonPressed;
 
-            if (this._isProne)
-            {
-                gunAngle = 90;
-            }
-            else if (gunDirection == GunDirection.StraightUp)
-            {
-                gunAngle = 0;
-            }
-            else if (gunDirection == GunDirection.High)
-            {
-                gunAngle = 65;
-            }
-            else if (gunDirection == GunDirection.Low)
-            {
-                gunAngle = 130;
-            }
-            else if (gunDirection == GunDirection.StraightDown)
-            {
-                gunAngle = 180;
-            }
-
-            if (playerDirection == PlayerDirection.Left)
-            {
-                gunAngle = 360 - gunAngle;
-            }
+            int aim = RomPlayer.AimCode(JumpInProgress, playerDirection == PlayerDirection.Left, _isProne, CurrentAim());
 
             // Bullets start where the ROM puts them, which is their center.
-            Point offset = RomPlayer.BulletOffset(JumpInProgress, playerDirection == PlayerDirection.Left, _isProne, CurrentAim());
+            Point offset = RomPlayer.BulletOffset(JumpInProgress, aim);
             Vector2 origin = SpriteOrigin();
             Vector2 gunBarrelLocation = new Vector2(origin.X + offset.X, origin.Y + offset.Y);
 
-            _pose.StartRecoil();
-
-            var projectiles = gun.Fire(gunBarrelLocation, gunAngle, CurrentStage);            
-            CurrentStage.Projectiles.AddRange(projectiles);
+            var projectiles = gun.Update(buttonDown, buttonPressed, gunBarrelLocation, aim, CurrentStage);
+            if (projectiles.Count > 0)
+            {
+                _pose.StartRecoil();
+                CurrentStage.Projectiles.AddRange(projectiles);
+            }
         }
 
         public override void Draw(SpriteBatch spriteBatch)

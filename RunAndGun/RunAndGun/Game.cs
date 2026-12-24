@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Content;
@@ -23,6 +24,9 @@ namespace RunAndGun
     // WindowedMode
     // StartupStage
     // DoNotSpawnEnemies - when setting is present, do not spawn enemies
+    // OnlySpawnCapsules - when setting is present, the capsules are the only enemies that spawn
+    // StartingWeapon - Standard (default), Machine or Spread
+    // StartingRapid - when true, the player starts with rapid fire
     // DoNotSpawnRandomEnemies
     //
 
@@ -55,6 +59,10 @@ namespace RunAndGun
         private TitleScreen _titleScreen;
 
         private bool gamePaused;
+
+        // Frames played since the stage started. The NES runs at 60.0988 frames per second, which is the clock speedrun times are measured with.
+        private const double NesFramesPerSecond = 60.0988;
+        private int _stopwatchFrames;
         public bool GamePaused { get { return gamePaused; } }
         //TextWriterTraceListener tr1 = new TextWriterTraceListener(System.IO.File.CreateText("Trace.txt"));
 
@@ -312,6 +320,7 @@ namespace RunAndGun
                         _currentStage.Initialize(this, _worldContent, initialStage, 32, 32);
                         _currentStage.Players = _players;
 
+                        _stopwatchFrames = 0;
                         this.ResetElapsedTime();
                         CurrentGameState = GameState.Playing;
                         break;
@@ -338,6 +347,7 @@ namespace RunAndGun
 
                         if (!gamePaused)
                         {
+                            _stopwatchFrames++;
                             UpdateProjectiles(cvGameTime, _currentStage.Projectiles);
                             UpdateProjectiles(cvGameTime, _currentStage.EnemyProjectiles);
 
@@ -413,6 +423,12 @@ namespace RunAndGun
                     {
                         _currentStage.Draw(_spriteBatch, _currentStage.CameraPosition);
 
+                        // On the NES, sprites earlier in the sprite list (OAM) draw in front. The ROM lists the player before its bullets, so the player covers them.
+                        for (int i = 0; i < _currentStage.Projectiles.Count; i++)
+                        {
+                            _currentStage.Projectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
+                        }
+
                         foreach (Player player in _players)
                         {
                             if (player.Visible)
@@ -427,16 +443,15 @@ namespace RunAndGun
 
                         _currentStage.DrawForegroundObjects(_spriteBatch);
 
-                        for (int i = 0; i < _currentStage.Projectiles.Count; i++)
-                        {
-                            _currentStage.Projectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
-                        }
-
                         for (int i = 0; i < _currentStage.EnemyProjectiles.Count; i++)
                         {
                             _currentStage.EnemyProjectiles[i].Draw(_spriteBatch, _currentStage.CameraPosition);
                         }
 
+                        if (LaunchParameters.ContainsKey("DebugHitboxes") && LaunchParameters["DebugHitboxes"] == "true")
+                        {
+                            _currentStage.DrawRomHitboxes(_spriteBatch);
+                        }
                         if (this.LaunchParameters.ContainsKey("DisplayDebugInfo"))
                         {
                             _font.DrawString(_spriteBatch, _players[0].WorldPosition.X.ToString(), new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, GraphicsDevice.Viewport.TitleSafeArea.Y), Color.Red);
@@ -458,6 +473,10 @@ namespace RunAndGun
                                 _font.DrawString(_spriteBatch, inputLine, new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, inputLineY), Color.White);
                                 inputLineY += 10;
                             }
+
+                            // The ROM font has no colon, so the time is shown in seconds.
+                            string stopwatch = string.Format(CultureInfo.InvariantCulture, "TIME {0:0.00} S  FRAME {1}", _stopwatchFrames / NesFramesPerSecond, _stopwatchFrames);
+                            _font.DrawString(_spriteBatch, stopwatch, new Vector2(GraphicsDevice.Viewport.TitleSafeArea.X, iScreenModelHeight - GraphicsDevice.Viewport.TitleSafeArea.Y - 2 * BitmapFont.GlyphSize), Color.White);
                         }
 
                         break;

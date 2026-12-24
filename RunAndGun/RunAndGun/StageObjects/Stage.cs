@@ -23,6 +23,8 @@ namespace RunAndGun
         //private TiledSharp.TmxMap tmx;
         public int MapHeight;
         public int MapWidth;
+        // LEVEL_SOLID_BG_COLLISION_CHECK: whether weapon items bounce off solid walls.
+        public bool ItemsCollideWithWalls;
         private int _screenTileWidth;
         //public TiledSharp.TmxMap Map
         //{
@@ -83,9 +85,8 @@ namespace RunAndGun
         private int _romMusicId;
         private Enemy _completionBoss;
 
-        // The rate at which the enemies appear
-        private TimeSpan _enemySpawnTime;
-        private TimeSpan _previousSpawnTime;
+        // The ROM's random running men, null on a stage without them.
+        private RomSoldierGenerator _soldierGenerator;
 
         private bool _autoScroll;
         public bool AutoScroll 
@@ -101,6 +102,17 @@ namespace RunAndGun
             } 
         }
 
+
+        // The ROM scrolls one screen at 1 pixel per frame to reveal the boss, starting 0x60 pixels before the last screen.
+        private const int AutoScrollDistance = 0x60;
+
+        private float LastCameraX { get { return TileWidth * (MapWidth - 1) - Game.iScreenModelWidth; } }
+
+        public void BeginAutoScrollIfAtStageEnd()
+        {
+            if (!AutoScroll && CameraPosition.X >= LastCameraX - AutoScrollDistance)
+                AutoScroll = true;
+        }
 
         public Stage(ContentManager content)
         {
@@ -149,6 +161,7 @@ namespace RunAndGun
 
             Trace.TraceInformation("Tmx file located: {0}", tmxFile);
             tmx = new TiledSharp.TmxMap(tmxFile);
+            ItemsCollideWithWalls = tmx.Properties["ItemsCollideWithWalls"] == "1";
             string tilesetPath = tmx.Tilesets[0].Image.Source;
             if (tmx.Properties.TryGetValue("TilesetFrames", out string tilesetFrames))
             {
@@ -183,14 +196,7 @@ namespace RunAndGun
             InitializeSpecialStageObjects(worldcontent, uniqueBackgroundObjects, tmx, tmx.ObjectGroups[SpecialStageBackgroundObjectsGroupName].Objects);
             InitializeSpecialStageObjects(worldcontent, uniqueForegroundObjects, tmx, tmx.ObjectGroups[SpecialStageForegroundObjectsGroupName].Objects);
 
-            // Set the time keepers to zero
-            _previousSpawnTime = TimeSpan.Zero;
-
-            Random r = new Random();
-            _enemySpawnTime = TimeSpan.FromMilliseconds(r.Next(500, 3000));
-            
-            // Used to determine how fast enemy respawns
-            //enemySpawnTime = TimeSpan.FromSeconds(3.0f); 
+            _soldierGenerator = RomSoldierGenerator.Load(worldcontent, tmx, CameraPosition.X);
         }
 
         private void InitializeStageTiles(TiledSharp.TmxMap tmx)
@@ -405,6 +411,46 @@ namespace RunAndGun
 
             return null;
         }
+        public const int RomEmpty = 0, RomFloor = 1, RomWater = 2, RomSolid = 3;
+
+        // The ROM's collision code for the 16x16 cell at a world position. A tile is two cells high and the map only keeps what its top cell is,
+        // except for the half drop platform, which is empty above its floor; the cell under a floor or water surface is taken to be empty.
+        public int GetRomCollisionCode(float worldX, float worldY)
+        {
+            if (worldX < 0 || worldY < 0)
+                return RomEmpty;
+
+            StageTile tile = getStageTileByGridPosition((int)worldX / TileWidth, (int)worldY / TileHeight);
+            if (tile == null)
+                return RomEmpty;
+
+            bool topHalf = (int)worldY % TileHeight < TileHeight / 2;
+            if (tile.IsImpassable())
+                return RomSolid;
+
+            switch (tile.CollisionType)
+            {
+                case StageTile.TileCollisionType.Platform: return topHalf ? RomFloor : RomEmpty;
+                case StageTile.TileCollisionType.PlatformHalfDrop: return topHalf ? RomEmpty : RomFloor;
+                case StageTile.TileCollisionType.PlatformWater: return topHalf ? RomWater : RomEmpty;
+                default: return RomEmpty;
+            }
+        }
+
+        // True when there's something to land on below a player standing on cells at the given position, as the ROM requires to drop through a floor.
+        public bool HasRomCollisionBelow(float worldX, float feetY)
+        {
+            if (GetRomCollisionCode(worldX, feetY) == RomSolid)
+                return false;
+
+            for (int y = ((int)feetY / 16 + 1) * 16; y < MapHeight * TileHeight; y += 16)
+            {
+                if (GetRomCollisionCode(worldX, y) != RomEmpty)
+                    return true;
+            }
+            return false;
+        }
+
         public StageTile getStageTileByGridPosition(int x, int y)
         {
             for (int i = 0; i < StageTiles.Count; i++)
@@ -735,6 +781,71 @@ namespace RunAndGun
 
         private Texture2D _debugPixel;
 
+        private void FillDebug(SpriteBatch spriteBatch, Rectangle area, Color color)
+        {
+            if (_debugPixel == null)
+            {
+                _debugPixel = new Texture2D(spriteBatch.GraphicsDevice, 1, 1);
+                _debugPixel.SetData(new[] { Color.White });
+            }
+            spriteBatch.Draw(_debugPixel, new Rectangle(area.X - (int)CameraPosition.X, area.Y - (int)CameraPosition.Y, area.Width, area.Height), color);
+        }
+
+        private void OutlineDebug(SpriteBatch spriteBatch, Rectangle area, Color color)
+        {
+            FillDebug(spriteBatch, new Rectangle(area.Left, area.Top, area.Width, 1), color);
+            FillDebug(spriteBatch, new Rectangle(area.Left, area.Bottom - 1, area.Width, 1), color);
+            FillDebug(spriteBatch, new Rectangle(area.Left, area.Top, 1, area.Height), color);
+            FillDebug(spriteBatch, new Rectangle(area.Right - 1, area.Top, 1, area.Height), color);
+        }
+
+        // What the ROM tests: where each player's origin (yellow) has to be for an enemy, bullet or item to touch him (red, orange for items), and the
+        // spot under his feet (cyan) where the ground is looked for. The green outline is the box that keeps him out of walls.
+        public void DrawRomHitboxes(SpriteBatch spriteBatch)
+        {
+            foreach (Player player in Players)
+            {
+                if (!player.Visible)
+                    continue;
+
+                OutlineDebug(spriteBatch, player.BoundingBox(), Color.Lime * 0.6f);
+                FillDebug(spriteBatch, new Rectangle(player.FeetPoint.X, player.FeetPoint.Y, 1, 1), Color.Cyan);
+
+                foreach (Enemy enemy in ActiveEnemies)
+                {
+                    bool item = enemy is PlayerItem;
+                    if (!item && !enemy.CollisionIsHazardous)
+                        continue;
+                    Rectangle region = player.HitRegion(enemy.RomOrigin, enemy.RomCollisionCode);
+                    FillDebug(spriteBatch, region, (item ? Color.Orange : Color.Red) * 0.3f);
+                    OutlineDebug(spriteBatch, region, item ? Color.Orange : Color.Red);
+                    FillDebug(spriteBatch, new Rectangle((int)enemy.RomOrigin.X, (int)enemy.RomOrigin.Y, 1, 1), Color.White);
+                }
+
+                foreach (Projectile bullet in EnemyProjectiles)
+                {
+                    Rectangle region = player.HitRegion(bullet.WorldPosition, bullet.RomCollisionCode);
+                    FillDebug(spriteBatch, region, Color.Red * 0.3f);
+                    OutlineDebug(spriteBatch, region, Color.Red);
+                }
+
+                FillDebug(spriteBatch, new Rectangle(player.HitPoint.X - 1, player.HitPoint.Y - 1, 3, 3), Color.Yellow);
+            }
+
+            // Where the player's bullets count as hitting: the bullet is the white dot, and the box of each enemy that can be shot is green.
+            foreach (Enemy enemy in ActiveEnemies)
+            {
+                if (!enemy.VulnerableToBullets)
+                    continue;
+                Rectangle box = enemy.BulletBox();
+                OutlineDebug(spriteBatch, new Rectangle(box.X + 1, box.Y + 1, box.Width, box.Height), Color.LimeGreen);
+            }
+            foreach (Projectile bullet in Projectiles)
+            {
+                FillDebug(spriteBatch, new Rectangle((int)bullet.WorldPosition.X, (int)bullet.WorldPosition.Y, 1, 1), Color.White);
+            }
+        }
+
         // Impassable = red, Platform = green, HalfDrop = yellow, Water = blue, Stairs = magenta.
         private void DrawCollisionOverlay(SpriteBatch spriteBatch, Vector2 cameraPosition, int cameraTileIndex)
         {
@@ -817,8 +928,8 @@ namespace RunAndGun
 
                 if (AutoScroll)
                 {
-                    if (CameraPosition.X + Game.iScreenModelWidth < TileWidth * (MapWidth - 1))
-                        CameraPosition.X += 1.2f;
+                    if (CameraPosition.X < LastCameraX)
+                        CameraPosition.X = Math.Min(CameraPosition.X + 1f, LastCameraX);
                 }
 
                 if (!Game.LaunchParameters.ContainsKey("DoNotSpawnEnemies"))
@@ -845,26 +956,19 @@ namespace RunAndGun
         private void HandleCollisions(CVGameTime gameTime, List<Player> players)
         {
             Rectangle rectangle1;
-            Rectangle rectangle2;
             Rectangle playerBoundingBox;
 
             // Player Projectile vs Enemy Collision
             for (int i = 0; i < Projectiles.Count; i++)
             {
-                rectangle1 = new Rectangle((int)Projectiles[i].WorldPosition.X -
-                    Projectiles[i].Width() / 2, (int)Projectiles[i].WorldPosition.Y -
-                    Projectiles[i].Height() / 2, Projectiles[i].Width(), Projectiles[i].Height());
-                //foreach (var enemy in ActiveEnemies.ToList()) // .Where(e => e.VulnerableToBullets))
-                for (int j = ActiveEnemies.Count - 1; j >= 0;  j--)
+                // The ROM tests the bullet's position, a single point, against the enemy's bullet box; a bullet that hit stops there.
+                Point bulletPoint = new Point((int)Projectiles[i].WorldPosition.X, (int)Projectiles[i].WorldPosition.Y);
+                for (int j = ActiveEnemies.Count - 1; j >= 0 && Projectiles[i].Active; j--)
                 {
                     Enemy enemy = ActiveEnemies[j];
-                    if (enemy.VulnerableToBullets)
+                    if (enemy.VulnerableToBullets && Projectiles[i].Armed)
                     {
-                        // Create the rectangles we need to determine if we collided with each other
-                        rectangle2 = enemy.BoundingBox();
-
-                        // Determine if the two objects collided with each other
-                        if (rectangle1.Intersects(rectangle2))
+                        if (RomPlayerBoxes.BulletInside(enemy.BulletBox(), bulletPoint))
                         {
                             if (!enemy.BulletProof)
                             {
@@ -889,10 +993,7 @@ namespace RunAndGun
                     {                    
                     for (int i = 0; i < EnemyProjectiles.Count; i++)
                     {
-                        rectangle1 = new Rectangle((int)EnemyProjectiles[i].WorldPosition.X -
-                            EnemyProjectiles[i].Width() / 2, (int)EnemyProjectiles[i].WorldPosition.Y -
-                            EnemyProjectiles[i].Height() / 2, EnemyProjectiles[i].Width(), EnemyProjectiles[i].Height());
-                        if (rectangle1.Intersects(playerBoundingBox))
+                        if (player.Hits(EnemyProjectiles[i].WorldPosition, EnemyProjectiles[i].RomCollisionCode))
                         {
                             player.Die(gameTime);
                             EnemyProjectiles[i].Active = false;
@@ -904,24 +1005,27 @@ namespace RunAndGun
                 {
                     if ((ActiveEnemies[i].CollisionIsHazardous && player.IsVulnerable()) || ActiveEnemies[i].GetType() == typeof(PlayerItem))
                     {
-                        rectangle1 = ActiveEnemies[i].BoundingBox();
+                        bool touching = player.Hits(ActiveEnemies[i].RomOrigin, ActiveEnemies[i].RomCollisionCode);
 
-                        if (rectangle1.Intersects(playerBoundingBox) && ActiveEnemies[i].CollisionIsHazardous)
+                        if (touching && ActiveEnemies[i].CollisionIsHazardous)
                         {
                             player.Die(gameTime);
                         }
-                        if (rectangle1.Intersects(playerBoundingBox) && ActiveEnemies[i].GetType() == typeof(PlayerItem))
+                        if (touching && ActiveEnemies[i].GetType() == typeof(PlayerItem))
                         {
                             // if item acquired is a Gun, equip it to the player.
                             if (((PlayerItem)ActiveEnemies[i]).Gun != null)
                             {
-                                if (((PlayerItem)ActiveEnemies[i]).Gun.GunType == GunType.Rapid)
+                                var itemGun = ((PlayerItem)ActiveEnemies[i]).Gun;
+                                if (itemGun.GunType == GunType.Rapid)
                                 {
                                     player.Gun.Rapid = true;
                                 }
-                                else
+                                else if (itemGun.GunType != player.Gun.GunType)
                                 {
-                                    player.Gun = ((PlayerItem)ActiveEnemies[i]).Gun;
+                                    // Picking up the weapon the player already has changes nothing; a different one drops rapid fire.
+                                    itemGun.TakeOver(player.Gun);
+                                    player.Gun = itemGun;
                                 }
                             }
                             ActiveEnemies[i].Die(gameTime);
@@ -963,51 +1067,15 @@ namespace RunAndGun
         }
         public void SpawnEnemies(CVGameTime gameTime)
         {
-            //if (!Game.LaunchParameters.ContainsKey("DoNotSpawnRandomEnemies"))
-            //{
-            //    // randomly spawwn foot soldiers
+            bool onlyCapsules = Game.LaunchParameters.ContainsKey("OnlySpawnCapsules");
 
-            //    if (gameTime.TotalGameTime - _previousSpawnTime > _enemySpawnTime && ActiveEnemies.Count <= 3)
-            //    {
-            //        _previousSpawnTime = gameTime.TotalGameTime;
-
-            //        float fVerticalSpawnLocation = 0;
-            //        float fHorizontalSpawnLocation = CameraPosition.X + Game.iScreenModelWidth;
-            //        if (CameraPosition.X + Game.iScreenModelWidth < this.MapWidth * this.TileWidth)
-            //        {
-            //            int iYTile = 0;
-            //            for (iYTile = 0; iYTile < MapHeight; iYTile++)
-            //            {
-
-            //                if (this.getStageTileByGridPosition((int)fHorizontalSpawnLocation / TileWidth, iYTile).IsPlatform())
-            //                {
-            //                    fVerticalSpawnLocation = iYTile * TileHeight;
-            //                    break;
-            //                }
-            //            }
-            //        }
-
-            //        Vector2 enemySpawnPosition = new Vector2(CameraPosition.X + Game.iScreenModelWidth, fVerticalSpawnLocation);
-
-            //        if (this.Game.CurrentGame == Game.GameType.Contra)
-            //        {
-            //            AddEnemy("EnemyFootSoldier", enemySpawnPosition);
-            //        }
-            //        else
-            //        {
-            //            AddEnemy("Zombie", enemySpawnPosition);
-            //        }
-                    
-
-            //        Random r = new Random();
-            //        _enemySpawnTime = TimeSpan.FromMilliseconds(r.Next(200, 1500));
-            //    }
-            //}
+            if (!onlyCapsules && _soldierGenerator != null)
+                _soldierGenerator.Update(this);
 
             for (int i = waitingEnemies.Count-1; i >= 0; i--)
             {
                 Enemy e = waitingEnemies[i];
-                if (e.SpawnConditionsMet())
+                if (e.SpawnConditionsMet() && (!onlyCapsules || e is Capsule))
                 {
                     ActiveEnemies.Add(e);
                     waitingEnemies.Remove(e);

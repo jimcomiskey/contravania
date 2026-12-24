@@ -18,10 +18,12 @@ namespace RunAndGun.Actors
         // weapon_item_init_vel_tbl for horizontal levels: up 3 pixels per frame and right half a pixel per frame.
         private const double Frame = 1000.0 / 60;
         private const int LaunchVelocityY = -0x300, LaunchVelocityX = 0x80, Gravity = 0x10;
-        // The item lands when it is 8 pixels above the floor and then sinks 10 pixels.
+        // The item lands when it is 8 pixels above the floor.
         private const int FloorProbe = 8, LandingDrop = 10;
         // set_outdoor_weapon_item_vel and the bounce rules of weapon_item_routine_01.
-        private const int RemoveLeft = 8, BounceLeft = 0x18, BounceRight = 0xE8, WallProbe = 10, FloorMinimumY = 0x20, ScreenHeight = 256;
+        private const int RemoveLeft = 8, BounceLeft = 0x18, BounceRight = 0xE8, WallProbe = 10, FloorMinimumY = 0x20, ScreenHeight = 256, LastCollisionRow = 0xE0;
+        // The engine's Y is the ROM's minus 16; the ROM's constants below are in its own.
+        private const int RomYShift = 16;
         private const int FalconPaletteFrames = 8;
 
         // The ROM's weapons in order, as exported by the capsules and weapon boxes.
@@ -79,6 +81,14 @@ namespace RunAndGun.Actors
                     Gun = new PlayerGun();
                     Gun.Initialize(content, GunType.Spread);
                     break;
+                case "Flame":
+                    Gun = new PlayerGun();
+                    Gun.Initialize(content, GunType.Flame);
+                    break;
+                case "Laser":
+                    Gun = new PlayerGun();
+                    Gun.Initialize(content, GunType.Laser);
+                    break;
             }
         }
 
@@ -86,6 +96,10 @@ namespace RunAndGun.Actors
         {
             get { return new Vector2(_x >> 8, _y >> 8); }
         }
+
+        public override Vector2 RomOrigin { get { return Origin; } }
+
+        public override int RomCollisionCode { get { return RomPlayerBoxes.Item; } }
 
         private void UpdatePosition()
         {
@@ -121,7 +135,7 @@ namespace RunAndGun.Actors
             // set_outdoor_weapon_item_vel: the item stays where it is in the world, and is removed when it leaves the screen.
             _x += _velocityX;
             _y += _velocityY;
-            if ((_x >> 8) - CurrentStage.CameraPosition.X < RemoveLeft || (_y >> 8) >= ScreenHeight)
+            if ((_x >> 8) - CurrentStage.CameraPosition.X < RemoveLeft || RomY >= ScreenHeight)
             {
                 Active = false;
                 return;
@@ -134,10 +148,11 @@ namespace RunAndGun.Actors
                 return;
             }
 
-            // The ROM does not look for floors while the item rises or is above the top of the screen.
-            if ((_y >> 8) >= FloorMinimumY && _velocityY >= 0 && GroundBelow())
+            // The ROM does not look for floors while the item rises (its fast velocity byte is negative) or is above the top of the screen.
+            if (RomY >= FloorMinimumY && _velocityY >> 8 >= 0 && GroundBelow())
             {
-                _y += LandingDrop << 8;
+                // add_a_with_vert_scroll_to_enemy_y_pos: the item snaps to the top of its 16 pixel row and then sinks 10 pixels.
+                _y = ((RomY & ~0x0F) + LandingDrop - RomYShift) << 8;
                 _velocityX = 0;
                 _velocityY = 0;
                 _landed = true;
@@ -157,27 +172,38 @@ namespace RunAndGun.Actors
             _velocityY += Gravity;
         }
 
-        private StageTile TileAt(int x, int y)
+        // The ROM's screen Y, which is 16 pixels below the engine's.
+        private int RomY
         {
-            return CurrentStage.getStageTileByGridPosition((int)Math.Floor((float)x / CurrentStage.TileWidth), (int)Math.Floor((float)y / CurrentStage.TileHeight));
+            get { return (_y >> 8) + RomYShift; }
+        }
+
+        // The ROM's background collision at an engine position: any code but empty.
+        private int CollisionAt(int x, int y)
+        {
+            return CurrentStage.GetRomCollisionCode(x, y);
         }
 
         private bool GroundBelow()
         {
-            StageTile tile = TileAt(_x >> 8, (_y >> 8) + FloorProbe);
-            return tile != null && (tile.IsImpassable() || tile.IsPlatform());
+            // The ROM has no collision data past the last row of the screen.
+            if (RomY + FloorProbe >= LastCollisionRow)
+                return false;
+            return CollisionAt(_x >> 8, (_y >> 8) + FloorProbe) != Stage.RomEmpty;
         }
 
+        // Only the levels that ask for it (not the Jungle) turn an item back at a wall.
         private bool SolidAt(int offsetX)
         {
-            StageTile tile = TileAt((_x >> 8) + offsetX, Math.Max(_y >> 8, 0x10));
-            return tile != null && tile.IsImpassable();
+            if (!CurrentStage.ItemsCollideWithWalls)
+                return false;
+            return CollisionAt((_x >> 8) + offsetX, Math.Max(_y >> 8, 0)) == Stage.RomSolid;
         }
 
         public override void Draw(SpriteBatch spriteBatch)
         {
             // The ROM hides the item while it is above the top of the screen.
-            if (_y < 0)
+            if (RomY < 0)
                 return;
 
             int frame = _flashes ? SpriteSheets.FalconFrame + ((_ticks / FalconPaletteFrames) % SpriteSheets.FalconPalettes) : _frame;

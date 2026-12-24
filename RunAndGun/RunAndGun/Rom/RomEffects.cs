@@ -67,6 +67,7 @@ namespace RunAndGun
             image.InitializeSequence(sheet, position, new[] { SpriteSheets.CannonballFrame }, 0, true, CellCenter, stage);
             projectile.Initialize(image, GameSounds.None, position, 0, stage, 0f);
             projectile.HitSize = new Point(CannonballSize, CannonballSize);
+            projectile.RomCollisionCode = RomPlayerBoxes.Cannonball;
         }
 
         /// <summary>The burst of a cannonball that hits the ground, centered on its position.</summary>

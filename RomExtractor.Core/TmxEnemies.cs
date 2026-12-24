@@ -12,11 +12,11 @@ public static class TmxEnemies {
     }
 
     // The flying capsule (flying_capsule_routine_00) ignores its spawn X: it appears at screen X #$10 when the scroll reaches the trigger,
-    // which is #$E0 left of the spawn X. Its object is placed at that origin, with the top left of the object on the ROM's position.
+    // which is #$E0 left of the spawn X. Its object is placed at that origin, raised by RomEnemyYOffset like every ROM sprite position.
     const int CapsuleType = 3, CapsuleAppearOffset = -0xE0, CapsuleHeight = 14;
 
     static readonly Dictionary<int, Actor> Actors = new() {
-        [CapsuleType] = new("Capsule", 24, CapsuleHeight, CapsuleAppearOffset, CapsuleHeight),
+        [CapsuleType] = new("Capsule", 24, CapsuleHeight, CapsuleAppearOffset, CapsuleHeight - RomEnemyYOffset),
         [5] = new("FootSoldier", 32, 48, null, 16),
         [6] = new("Sniper", 24, 40),
     };
@@ -38,6 +38,28 @@ public static class TmxEnemies {
     const int SoldierType = 5, SoldierCrouchingCollisionCode = 0x0B;
 
     static string BoxValue(BossWall.Box box) => $"{box.Left},{box.Top},{box.Width},{box.Height}";
+
+    static string SoldierProperties(int stageNumber, BossWall bossWall) =>
+        $"<property name=\"SpriteSheet\" value=\"{SpriteSheets.SoldierFileName(stageNumber)}\"/><property name=\"Health\" value=\"{bossWall.Health(SoldierType)}\"/>" +
+        $"<property name=\"HitBox\" value=\"{BoxValue(bossWall.HitBox(SoldierType))}\"/><property name=\"CrouchHitBox\" value=\"{BoxValue(bossWall.CollisionBox(SoldierCrouchingCollisionCode))}\"/>";
+
+    // The data of the ROM's random running man generator (exe_soldier_generation), plus the properties every soldier it makes is built from.
+    // Returns nothing for a stage without a generator (an initial timer of 0).
+    public static string BuildSoldierGenerator(int stageNumber, EnemySpawns spawns, BossWall bossWall) {
+        int timer = spawns.SoldierGenerationTimer(stageNumber);
+        if (timer == 0) return "";
+
+        string List(IEnumerable<byte> values) => string.Join(",", values);
+        string props =
+            $"<property name=\"Level\" value=\"{stageNumber}\"/><property name=\"Timer\" value=\"{timer}\"/>" +
+            $"<property name=\"ScreenAttributes\" value=\"{List(spawns.SoldierScreenAttributes(stageNumber))}\"/>" +
+            $"<property name=\"InitialAttributes\" value=\"{List(spawns.SoldierInitialAttributes())}\"/>" +
+            $"<property name=\"InitialX\" value=\"{List(spawns.SoldierInitialX())}\"/>" +
+            $"<property name=\"WeaponStrengths\" value=\"{List(spawns.WeaponStrengths())}\"/>" +
+            SoldierProperties(stageNumber, bossWall) +
+            $"<property name=\"Explosion\" value=\"{(bossWall.CloudyExplosion(SoldierType) ? "Cloud" : "Ring")}\"/><property name=\"EffectsSheet\" value=\"{SpriteSheets.EffectsFileName(stageNumber)}\"/>";
+        return $" <objectgroup name=\"SoldierGenerator\">\n  <object id=\"1\" type=\"SoldierGenerator\" x=\"0\" y=\"0\" width=\"0\" height=\"0\"><properties>{props}</properties></object>\n </objectgroup>\n";
+    }
 
     // The rotating gun is part of the background like the boss wall's turrets: the ROM redraws its super-tile, which is entry #$03
     // (closed), #$04 (opening), #$05-#$10 (aiming at each of the 12 directions, starting with left) and #$16 (destroyed, the rock
@@ -174,10 +196,7 @@ public static class TmxEnemies {
                         objectY += offsetY;
                         item = $"<property name=\"SpriteSheet\" value=\"{SpriteSheets.SniperFileName(stageNumber, s.Attribute == BossSniperAttribute)}\"/>";
                     }
-                    if (s.Type == SoldierType) {
-                        item = $"<property name=\"SpriteSheet\" value=\"{SpriteSheets.SoldierFileName(stageNumber)}\"/><property name=\"Health\" value=\"{bossWall.Health(SoldierType)}\"/>" +
-                            $"<property name=\"HitBox\" value=\"{BoxValue(bossWall.HitBox(SoldierType))}\"/><property name=\"CrouchHitBox\" value=\"{BoxValue(bossWall.CollisionBox(SoldierCrouchingCollisionCode))}\"/>";
-                    }
+                    if (s.Type == SoldierType) item = SoldierProperties(stageNumber, bossWall);
                     waiting.AppendLine($"  <object id=\"{id++}\" type=\"{actor.Name}\" gid=\"{gids[actor.Name]}\" x=\"{objectX}\" y=\"{objectY}\" width=\"{actor.Width}\" height=\"{actor.Height}\">");
                     waiting.AppendLine($"   <properties>{item}{romProps}</properties>");
                     waiting.AppendLine("  </object>");

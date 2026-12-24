@@ -60,23 +60,36 @@ namespace RunAndGun
 
         private static readonly Point JumpDownBulletOffset = new Point(0, 16);
 
-        public static Point BulletOffset(bool jumping, bool facingLeft, bool prone, RomPlayerPose.Aim aim)
+        /// <summary>The ROM's aim code for a bullet fired straight down from the air (the ROM's table index 0x0B).</summary>
+        public const int JumpDownAim = 11;
+
+        /// <summary>
+        /// The ROM's PLAYER_AIM_DIR: 0 up, 1 up-right, 2 right, 3 down-right, 4 prone facing right, 5 prone facing left, 6 down-left,
+        /// 7 left, 8 up-left, 9 up facing left; or JumpDownAim for a bullet fired straight down in the air.
+        /// </summary>
+        public static int AimCode(bool jumping, bool facingLeft, bool prone, RomPlayerPose.Aim aim)
         {
             if (jumping && aim == RomPlayerPose.Aim.Down)
+                return JumpDownAim;
+
+            if (prone)
+                return facingLeft ? 5 : 4;
+
+            switch (aim)
+            {
+                case RomPlayerPose.Aim.Up: return facingLeft ? 9 : 0;
+                case RomPlayerPose.Aim.High: return facingLeft ? 8 : 1;
+                case RomPlayerPose.Aim.Low: return facingLeft ? 6 : 3;
+                default: return facingLeft ? 7 : 2;
+            }
+        }
+
+        public static Point BulletOffset(bool jumping, int aimCode)
+        {
+            if (aimCode == JumpDownAim)
                 return JumpDownBulletOffset;
 
-            int direction;
-            if (prone)
-                direction = facingLeft ? 5 : 4;
-            else
-                switch (aim)
-                {
-                    case RomPlayerPose.Aim.Up: direction = facingLeft ? 9 : 0; break;
-                    case RomPlayerPose.Aim.High: direction = facingLeft ? 8 : 1; break;
-                    case RomPlayerPose.Aim.Low: direction = facingLeft ? 6 : 3; break;
-                    default: direction = facingLeft ? 7 : 2; break;
-                }
-            return (jumping ? JumpBulletOffsets : GroundBulletOffsets)[direction];
+            return (jumping ? JumpBulletOffsets : GroundBulletOffsets)[aimCode];
         }
     }
 

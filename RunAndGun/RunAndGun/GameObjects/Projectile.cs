@@ -41,6 +41,17 @@ namespace RunAndGun.GameObjects
 
         public const int DefaultDamage = 2;
 
+        // Frames the projectile waits before its first move (the ROM's player bullets spend their first frame being set up).
+        public int DelayFrames;
+
+        // The laser's segments wait out their delay unseen and unable to hit anything (the ROM's bullet routine 0 draws no sprite and
+        // takes part in no collision test).
+        public bool HiddenWhileDelayed;
+        public bool Armed { get { return !(HiddenWhileDelayed && DelayFrames > 0); } }
+
+        // When set, the projectile ends once its screen position leaves this area instead of the screen's edges.
+        public Rectangle? ActiveArea;
+
         // Lobbed projectiles (such as the boss's bombs) fall with this acceleration (pixels per frame, each frame) and
         // burst when they reach ExplodeScreenY; they are allowed to arc above the top of the screen.
         public float Gravity;
@@ -50,6 +61,9 @@ namespace RunAndGun.GameObjects
         
         // The size of the area that hurts, when it is not the size of the image.
         public Point HitSize;
+
+        // The ROM's collision box code of the bullet, for the test against the player.
+        public int RomCollisionCode = RomPlayerBoxes.Bullet;
 
         public int Width()
         {
@@ -91,14 +105,18 @@ namespace RunAndGun.GameObjects
 
             double radians = (Math.PI / 180) * angle;
 
+            Initialize(animation, hitsound, position, new Vector2((float)Math.Sin(radians), -(float)Math.Cos(radians)) * p_projectileSpeed, stage);
+        }
 
+        public void Initialize(Animation animation, int hitsound, Vector2 position, Vector2 velocity, Stage stage)
+        {
             _image = animation;
             _soundProjectileHit = hitsound;
             _currentStage = stage;
-            WorldPosition = position;            
+            WorldPosition = position;
 
-            Velocity = new Vector2((float)Math.Sin(radians), -(float)Math.Cos(radians)) * p_projectileSpeed;
-            _projectileSpeed = p_projectileSpeed;
+            Velocity = velocity;
+            _projectileSpeed = velocity.Length();
 
             Active = true;
 
@@ -151,10 +169,22 @@ namespace RunAndGun.GameObjects
 
         //}
 
-        public void Update(CVGameTime gameTime, Vector2 cameraPosition)
+        // One frame of movement.
+        protected virtual void Move()
         {
             Velocity.Y += Gravity;
             WorldPosition += Velocity;
+        }
+
+        public void Update(CVGameTime gameTime, Vector2 cameraPosition)
+        {
+            if (DelayFrames > 0)
+            {
+                DelayFrames--;
+                return;
+            }
+
+            Move();
 
             Image().Update(gameTime);
             Image().WorldPosition = WorldPosition;
@@ -171,6 +201,14 @@ namespace RunAndGun.GameObjects
                 return;
             }
 
+            if (ActiveArea.HasValue)
+            {
+                var pixel = new Point((int)Math.Floor(ScreenPosition.X), (int)Math.Floor(ScreenPosition.Y));
+                if (!ActiveArea.Value.Contains(pixel))
+                    Active = false;
+                return;
+            }
+
             // Deactivate the bullet if it goes out of screen
             bool aboveScreen = ScreenPosition.Y < 0 && Gravity == 0;
             if (ScreenPosition.X < 0 || aboveScreen || ScreenPosition.X > Game.iScreenModelWidth || ScreenPosition.Y > Game.iScreenModelHeight)
@@ -179,6 +217,8 @@ namespace RunAndGun.GameObjects
 
         public void Draw(SpriteBatch spriteBatch, Vector2 cameraPosition)
         {
+            if (!Armed)
+                return;
             Image().Draw(spriteBatch, Player.PlayerDirection.Right, 1);            
         }
     }
